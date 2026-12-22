@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<!--
+  GAMES LAUNCHER  (root index.html of the `games` repo)
+
+  What it is: The home page for all of David's games. It shows one big
+  picture tile per game. Tap or click a tile to open that game.
+
+  Controls:
+    Touch / mouse: tap or click a tile.
+    Keyboard:      Tab moves between tiles, Enter opens one.
+
+  How to add a game:
+    1. Put the game at games/<folder>/index.html
+    2. Add one line to the GAMES list near the bottom of this file.
+
+  Ideas for what to add next:
+    - Show each game's best score on its tile (read it from localStorage).
+    - A "new!" sticker on the newest game.
+    - A happy "pop" sound when a tile is tapped (Web Audio).
+    - Separate rows for "kids" games and "grown-up" games.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Makes phones use their real width instead of pretending to be a desktop.
+       viewport-fit=cover lets us use the full screen on iPhones with a notch. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffe8a3">
+  <title>David's Games</title>
+  <!-- A favicon made from an emoji, so we don't need an image file. -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;           /* dvh = the visible height on phones, ignoring browser bars */
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #2b2d42;
+      background: linear-gradient(160deg, #fff4d6 0%, #ffd9e8 55%, #d6ecff 100%);
+      /* Keep content away from the notch and rounded corners on phones. */
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(24px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      -webkit-tap-highlight-color: transparent;  /* no grey flash when tapping on iOS */
+      touch-action: manipulation;                /* stops double-tap-to-zoom, still allows scrolling */
+    }
+
+    h1 {
+      text-align: center;
+      font-size: clamp(1.8rem, 7vw, 3rem);   /* clamp(min, preferred, max): scales with screen width */
+      margin: 0.3em 0 0.7em;
+    }
+
+    /* The grid fits as many 150px-or-wider columns as the screen allows,
+       so it works on a phone (2 across) up to a big monitor (5-6 across). */
+    .grid {
+      list-style: none;
+      margin: 0 auto;
+      padding: 0;
+      max-width: 960px;
+      display: grid;
+      gap: 18px;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    }
+
+    .tile {
+      aspect-ratio: 1;               /* always a square */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 28px;
+      background: var(--tile-color, #fff);
+      color: inherit;
+      text-decoration: none;
+      text-align: center;
+      font-weight: 700;
+      font-size: 1.1rem;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+      transition: transform 0.1s, box-shadow 0.1s;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;   /* no "open link / share" pop-up on long press (iOS) */
+    }
+
+    .tile:hover  { transform: translateY(-3px); }
+    .tile:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15); }
+    .tile:focus-visible { outline: 5px solid #2b2d42; outline-offset: 4px; }  /* shows keyboard focus */
+
+    .tile .emoji {
+      font-size: clamp(3rem, 14vw, 4.5rem);
+      line-height: 1;
+    }
+
+    .empty {
+      text-align: center;
+      font-size: 1.25rem;
+    }
+    .empty .emoji { font-size: 4rem; display: block; margin-bottom: 0.3em; }
+  </style>
+</head>
+
+<body>
+  <h1>🎮 David's Games</h1>
+  <ul class="grid" id="grid"></ul>
+
+  <script>
+    // ------------------------------------------------------------------
+    // THE GAME LIST. One line per game. To add a game, add a line here.
+    //   folder: the game's folder name in the repo (games/<folder>/index.html)
+    //   emoji:  the big picture on the tile (kids can't read, so this matters)
+    //   title:  the name under the picture
+    //   color:  the tile's background color
+    // ------------------------------------------------------------------
+    const GAMES = [
+      // { folder: "balloon-pop", emoji: "🎈", title: "Balloon Pop", color: "#ffadad" },
+    ];
+
+    const grid = document.getElementById("grid");
+
+    if (GAMES.length === 0) {
+      // Nothing to show yet, so say so instead of showing a blank page.
+      grid.outerHTML =
+        '<p class="empty"><span class="emoji">🚧</span>No games yet. The first one is on its way!</p>';
+    } else {
+      for (const game of GAMES) {
+        // Build: <li><a class="tile"><span class="emoji">🎈</span><span>Balloon Pop</span></a></li>
+        const link = document.createElement("a");
+        link.className = "tile";
+        // Link straight to index.html (not just the folder) so it also works
+        // when you double-click this file on your own computer, not only on GitHub Pages.
+        link.href = game.folder + "/index.html";
+        link.style.setProperty("--tile-color", game.color);
+
+        const picture = document.createElement("span");
+        picture.className = "emoji";
+        picture.setAttribute("aria-hidden", "true");   // screen readers read the title instead
+        picture.textContent = game.emoji;
+
+        const name = document.createElement("span");
+        name.textContent = game.title;
+
+        link.append(picture, name);
+        const item = document.createElement("li");
+        item.append(link);
+        grid.append(item);
+      }
+    }
+  </script>
+</body>
+</html>
