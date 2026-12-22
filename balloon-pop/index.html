@@ -5,6 +5,8 @@
   What it is: A game for little kids. Balloons float up the screen. Tap one
   and it pops with a sound and a burst of confetti. Nobody can lose and there
   is no timer. Balloons that float away are simply replaced by new ones.
+  About 1 balloon in 8 is gold with a star on it: pop it and stars rain down.
+  Every 10th pop sets off a celebration.
 
   Controls:
     Touch / mouse: tap or click a balloon. Several fingers can pop at once.
@@ -15,8 +17,8 @@
                    house (bottom left of the start screen) = back to all games
 
   Ideas for what to add next:
-    - A celebration every 10 pops (bigger burst, a little tune).
-    - Special balloons: a gold one that rains stars, a tiny fast one.
+    - More special balloons: a tiny fast one, a giant slow one, a rainbow one.
+    - Falling stars you can tap for a "ding".
     - Emoji or animals inside the balloons.
     - A mute button for parents.
     - Clouds or a sun drifting across the sky.
@@ -167,6 +169,11 @@
     const SLOWEST = 0.09;         // balloon speed, in "screens per second"
     const FASTEST = 0.16;         //   (0.1 = takes 10 seconds to cross the screen)
     const CONFETTI_PER_POP = 18;  // bits of confetti in each pop
+    const GOLD_CHANCE = 0.12;     // how often a new balloon is gold (0.12 = about 1 in 8, 1 = every balloon)
+    const STARS_PER_GOLD = 30;    // stars that rain down when a gold balloon pops
+    const CELEBRATE_EVERY = 10;   // a celebration every this many pops
+    const PARTY_SECONDS = 1.5;    // how long the big 🎉 stays on screen
+    const GOLD = "#ffb800";       // the gold balloon's color
     const COLORS = ["#ff5d5d", "#ff9f1c", "#ffd23f", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];
 
     // The name our count is saved under. All of your games share one storage
@@ -189,6 +196,8 @@
     let state = "start";         // "start" = start screen is showing, "playing" = taps pop balloons
     let balloons = [];           // every balloon in the sky (a list, like a Python list)
     let confetti = [];           // every bit of confetti in the air
+    let stars = [];              // every falling star (they come from gold balloons)
+    let partyTime = 0;           // seconds left to show the big 🎉 (0 = not showing)
     let popped = loadPopped();   // how many balloons have been popped on this device, ever
     let spawnTimer = 0;          // seconds until the next balloon appears
     let width = 0;               // screen size in pixels, set by resize()
@@ -245,12 +254,14 @@
     // edge; y 0 = top, 1 = bottom. That way the game works at any screen
     // size and nothing gets lost when the iPad is rotated.
     function addBalloon() {
+      const gold = Math.random() < GOLD_CHANCE;                  // true for about 1 balloon in 8
       const balloon = {
         x: Math.random(),
         y: 0,
-        size: 1 + Math.random() * 0.35,                          // some are a bit bigger
+        size: gold ? 1.35 : 1 + Math.random() * 0.35,            // "a ? b : c" means: if a then b, otherwise c
         speed: SLOWEST + Math.random() * (FASTEST - SLOWEST),
-        color: pick(COLORS),
+        color: gold ? GOLD : pick(COLORS),
+        gold: gold,                                              // remember that this one is special
         sway: Math.random() * 6,                                 // where it is in its side-to-side sway
       };
       balloon.y = 1 + (place(balloon).r * 1.1) / height;         // start just below the bottom edge
@@ -275,9 +286,34 @@
       balloons.splice(index, 1);                     // remove it from the list
       burst(spot.x, spot.y, CONFETTI_PER_POP, b.color);
       playSound(500 + Math.random() * 500, 0.5);     // a random pitch, so pops don't all sound the same
+      if (b.gold) starShower();
       popped += 1;
       savePopped();
       showCount(true);
+      // % gives the remainder after dividing, so this is true at 10, 20, 30...
+      if (popped % CELEBRATE_EVERY === 0) celebrate();
+    }
+
+    // A gold balloon popped: make stars rain from the top of the screen.
+    function starShower() {
+      for (let i = 0; i < STARS_PER_GOLD; i++) {
+        stars.push({
+          x: Math.random() * width,
+          y: -Math.random() * height,                               // start above the top, at different heights, so they arrive over time
+          speed: height * (0.5 + Math.random() * 0.5),              // pixels per second: crosses the screen in 1 to 2 seconds
+          size: Math.min(width, height) * (0.05 + Math.random() * 0.05),
+        });
+      }
+      playTune([1319, 1568, 2093]);                                 // three quick high notes: a twinkle
+    }
+
+    // Every 10th pop: confetti from five places, a rising tune and a big 🎉.
+    function celebrate() {
+      for (let i = 0; i < 5; i++) {
+        burst(width * (0.1 + 0.2 * i), height * (0.3 + Math.random() * 0.3), CONFETTI_PER_POP, pick(COLORS));
+      }
+      playTune([523, 659, 784, 1047]);                              // the notes C, E, G, C going up: "ta-da!"
+      partyTime = PARTY_SECONDS;                                    // draw() shows the 🎉 while this is above 0
     }
 
     // For the keyboard: pop the balloon nearest the top of the screen.
@@ -337,6 +373,31 @@
       tone.stop(now + 0.16);
     }
 
+    // A steady "ding" that starts `delay` seconds from now. The sound system
+    // has its own clock, so notes can be lined up ahead of time.
+    function playNote(pitch, delay) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "sine";                               // a pure, bell-like tone
+      tone.frequency.setValueAtTime(pitch, start);
+      volume.gain.setValueAtTime(0.22, start);                        // quieter than a pop, because several notes overlap
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.3);   // ring out for 0.3 seconds
+      tone.connect(volume);
+      volume.connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.32);
+    }
+
+    // Play a list of notes one after another, 0.12 seconds apart.
+    function playTune(pitches) {
+      for (let i = 0; i < pitches.length; i++) {
+        playNote(pitches[i], i * 0.12);
+      }
+    }
+
     // ====================================================================
     // THE GAME LOOP. The browser calls frame() just before every screen
     // refresh. Each time, we update the world a tiny bit, then redraw all of it.
@@ -377,6 +438,15 @@
         c.life -= dt * 1.4;           // fades out in about 0.7 seconds
       }
       confetti = confetti.filter((c) => c.life > 0);
+
+      // Stars fall straight down and are removed once they pass the bottom.
+      for (const s of stars) {
+        s.y += s.speed * dt;
+      }
+      stars = stars.filter((s) => s.y < height + s.size);
+
+      // Count the celebration down to 0, but never below it.
+      partyTime = Math.max(0, partyTime - dt);
     }
 
     // Wipe the canvas and draw everything again from scratch.
@@ -391,6 +461,26 @@
         ctx.fillRect(c.x - c.size / 2, c.y - c.size / 2, c.size, c.size);
       }
       ctx.globalAlpha = 1;
+
+      for (const s of stars) drawEmoji("⭐", s.x, s.y, s.size);
+
+      // The celebration: a big 🎉 that pops up fast, then fades away.
+      if (partyTime > 0) {
+        const sinceStart = PARTY_SECONDS - partyTime;
+        const grow = Math.min(1, sinceStart * 5);            // 0 to 1 over the first 0.2 seconds
+        ctx.globalAlpha = Math.min(1, partyTime * 2);        // 1 to 0 over the last 0.5 seconds
+        drawEmoji("🎉", width / 2, height / 2, Math.min(width, height) * 0.4 * grow);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Draw one emoji centered on a point. To a canvas, an emoji is just text.
+    function drawEmoji(emoji, x, y, size) {
+      ctx.font = size + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "black";        // emoji keep their own colors; this only makes sure they're drawn solid
+      ctx.fillText(emoji, x, y);
     }
 
     function drawBalloon(b) {
@@ -423,6 +513,15 @@
       ctx.beginPath();
       ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.14, r * 0.25, 0.5, 0, Math.PI * 2);
       ctx.fill();
+
+      // Gold balloons get a star on a white badge, so they stand out from the yellow ones.
+      if (b.gold) {
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.5, 0, Math.PI * 2);      // arc all the way round = a circle
+        ctx.fill();
+        drawEmoji("⭐", x, y + r * 0.04, r * 0.7);
+      }
     }
 
     // ====================================================================
