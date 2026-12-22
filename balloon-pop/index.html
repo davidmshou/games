@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<!--
+  BALLOON POP  (balloon-pop/index.html in the `games` repo)
+
+  What it is: A game for little kids. Balloons float up the screen. Tap one
+  and it pops with a sound and a burst of confetti. Nobody can lose and there
+  is no timer. Balloons that float away are simply replaced by new ones.
+
+  Controls:
+    Touch / mouse: tap or click a balloon. Several fingers can pop at once.
+    Keyboard:      Space or Enter starts the game, then pops the highest balloon.
+                   Escape goes back to the start screen.
+    Buttons:       big green button = play
+                   small pause button (top right) = back to the start screen
+                   house (bottom left of the start screen) = back to all games
+
+  Ideas for what to add next:
+    - A celebration every 10 pops (bigger burst, a little tune).
+    - Special balloons: a gold one that rains stars, a tiny fast one.
+    - Emoji or animals inside the balloons.
+    - A mute button for parents.
+    - Clouds or a sun drifting across the sky.
+    - A way for a parent to reset the count (press and hold the counter).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7cc8ff">
+  <title>Balloon Pop</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎈</text></svg>">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    /* Lets us hide things from JavaScript with  element.hidden = true  */
+    [hidden] { display: none !important; }
+
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+
+    body {
+      background: linear-gradient(#7cc8ff, #dff3ff);   /* the sky */
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      /* The next lines stop the browser from scrolling, zooming, selecting
+         text or showing pop-up menus while small fingers are tapping. */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* The canvas is the drawing surface. It covers the whole window. */
+    canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* "🎈 12" in the top left corner */
+    #counter {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));      /* env(...) keeps clear of the notch on phones */
+      left: max(16px, env(safe-area-inset-left));
+      font-size: clamp(1.6rem, 6vmin, 2.6rem);       /* vmin = 1% of the screen's shorter side */
+      font-weight: 800;
+      color: #2b2d42;
+      pointer-events: none;                          /* taps pass through to the balloons underneath */
+    }
+    #count { display: inline-block; }
+
+    #pauseButton {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.65);
+      cursor: pointer;
+    }
+    #pauseButton svg { width: 100%; height: 100%; fill: #2b2d42; }
+
+    /* The start screen sits on top of the canvas, see-through so the balloons show behind it. */
+    #startScreen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.35);
+    }
+
+    #playButton {
+      width: min(50vmin, 260px);
+      height: min(50vmin, 260px);
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: #34c759;
+      box-shadow: 0 10px 0 #1f9a40;
+      cursor: pointer;
+      animation: pulse 0.9s ease-in-out infinite alternate;   /* gently grows and shrinks: "tap me!" */
+    }
+    #playButton svg { width: 100%; height: 100%; fill: white; }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.08); }
+    }
+
+    #homeButton {
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.8);
+      font-size: 34px;
+      text-decoration: none;
+    }
+
+    button:focus-visible, a:focus-visible { outline: 5px solid #2b2d42; outline-offset: 4px; }
+  </style>
+</head>
+
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="counter">🎈 <span id="count">0</span></div>
+
+  <button id="pauseButton" aria-label="Pause" hidden>
+    <svg viewBox="0 0 100 100"><rect x="30" y="28" width="14" height="44" rx="4"/><rect x="56" y="28" width="14" height="44" rx="4"/></svg>
+  </button>
+
+  <div id="startScreen">
+    <button id="playButton" aria-label="Play">
+      <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+    </button>
+    <a id="homeButton" href="../index.html" aria-label="Back to all games">🏠</a>
+  </div>
+
+  <script>
+    // ====================================================================
+    // SETTINGS. Safe numbers to play with: change one, save, refresh.
+    // ====================================================================
+    const MAX_BALLOONS = 8;       // how many balloons can be in the sky at once
+    const SLOWEST = 0.09;         // balloon speed, in "screens per second"
+    const FASTEST = 0.16;         //   (0.1 = takes 10 seconds to cross the screen)
+    const CONFETTI_PER_POP = 18;  // bits of confetti in each pop
+    const COLORS = ["#ff5d5d", "#ff9f1c", "#ffd23f", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];
+
+    // The name our count is saved under. All of your games share one storage
+    // area on github.io, so each key starts with the game's name to avoid mix-ups.
+    const SAVE_KEY = "games.balloon-pop.popped";
+
+    // ====================================================================
+    // PAGE ELEMENTS. Grab the HTML pieces we need to talk to.
+    // ====================================================================
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");          // ctx is the "pen" we draw with
+    const startScreen = document.getElementById("startScreen");
+    const playButton = document.getElementById("playButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const countLabel = document.getElementById("count");
+
+    // ====================================================================
+    // STATE. Everything the game remembers while it runs.
+    // ====================================================================
+    let state = "start";         // "start" = start screen is showing, "playing" = taps pop balloons
+    let balloons = [];           // every balloon in the sky (a list, like a Python list)
+    let confetti = [];           // every bit of confetti in the air
+    let popped = loadPopped();   // how many balloons have been popped on this device, ever
+    let spawnTimer = 0;          // seconds until the next balloon appears
+    let width = 0;               // screen size in pixels, set by resize()
+    let height = 0;
+    let audio = null;            // the sound system; created on the first tap
+    let lastTime = 0;            // when the previous frame was drawn
+
+    // ====================================================================
+    // SAVING. localStorage keeps small bits of text on this device.
+    // It can be blocked (private browsing, for example), so every use is
+    // wrapped in try/catch: if it fails, the game carries on without saving.
+    // ====================================================================
+    function loadPopped() {
+      try {
+        return Number(localStorage.getItem(SAVE_KEY)) || 0;
+      } catch (error) {
+        return 0;
+      }
+    }
+
+    function savePopped() {
+      try {
+        localStorage.setItem(SAVE_KEY, popped);
+      } catch (error) {
+        // Not saved. That's fine, the game still works.
+      }
+    }
+
+    // ====================================================================
+    // SCREEN SIZE. Runs at the start and whenever the window changes
+    // (including when a phone or iPad is rotated).
+    // ====================================================================
+    function resize() {
+      // Phones pack 2 or 3 real pixels into each "CSS pixel". We make the
+      // canvas that much bigger inside so drawings stay sharp, then scale
+      // the pen so the rest of the code can ignore the difference.
+      const sharpness = window.devicePixelRatio || 1;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * sharpness);
+      canvas.height = Math.round(height * sharpness);
+      ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+    }
+
+    // ====================================================================
+    // BALLOONS
+    // ====================================================================
+    function pick(list) {
+      return list[Math.floor(Math.random() * list.length)];   // like Python's random.choice
+    }
+
+    // Each balloon is an object (like a Python dict). Its position is stored
+    // as a FRACTION of the screen, not in pixels: x 0 = left edge, 1 = right
+    // edge; y 0 = top, 1 = bottom. That way the game works at any screen
+    // size and nothing gets lost when the iPad is rotated.
+    function addBalloon() {
+      const balloon = {
+        x: Math.random(),
+        y: 0,
+        size: 1 + Math.random() * 0.35,                          // some are a bit bigger
+        speed: SLOWEST + Math.random() * (FASTEST - SLOWEST),
+        color: pick(COLORS),
+        sway: Math.random() * 6,                                 // where it is in its side-to-side sway
+      };
+      balloon.y = 1 + (place(balloon).r * 1.1) / height;         // start just below the bottom edge
+      balloons.push(balloon);
+    }
+
+    // Turn a balloon's stored fractions into real screen pixels.
+    // Both drawing and tap-checking use this, so they always agree.
+    function place(b) {
+      const r = Math.max(44, Math.min(width, height) * 0.09) * b.size;   // radius: never smaller than 44px
+      const room = width - r * 2.6;                                      // keeps the whole balloon on screen
+      return {
+        r: r,
+        x: r * 1.3 + b.x * room + Math.sin(b.sway) * r * 0.3,
+        y: b.y * height,
+      };
+    }
+
+    function popBalloon(index) {
+      const b = balloons[index];
+      const spot = place(b);
+      balloons.splice(index, 1);                     // remove it from the list
+      burst(spot.x, spot.y, CONFETTI_PER_POP, b.color);
+      playSound(500 + Math.random() * 500, 0.5);     // a random pitch, so pops don't all sound the same
+      popped += 1;
+      savePopped();
+      showCount(true);
+    }
+
+    // For the keyboard: pop the balloon nearest the top of the screen.
+    function popHighestBalloon() {
+      let best = -1;
+      for (let i = 0; i < balloons.length; i++) {
+        const onScreen = balloons[i].y > 0 && balloons[i].y < 1;
+        if (onScreen && (best === -1 || balloons[i].y < balloons[best].y)) best = i;
+      }
+      if (best !== -1) popBalloon(best);
+    }
+
+    // Throw some confetti out from a point. Confetti only lives for about
+    // a second, so plain pixels are fine here.
+    function burst(x, y, howMany, mainColor) {
+      for (let i = 0; i < howMany; i++) {
+        const angle = Math.random() * Math.PI * 2;   // a random direction (a full circle is 2 × pi)
+        const speed = 150 + Math.random() * 350;     // pixels per second
+        confetti.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angle) * speed,               // v = velocity: how fast it moves sideways...
+          vy: Math.sin(angle) * speed - 200,         // ...and up/down (the -200 is an extra upward kick)
+          size: 6 + Math.random() * 8,
+          color: Math.random() < 0.5 ? mainColor : pick(COLORS),
+          life: 1,                                   // counts down to 0, then the bit is removed
+        });
+      }
+    }
+
+    function showCount(bump) {
+      countLabel.textContent = popped;
+      // A quick "boing" on the number each time it goes up.
+      if (bump && countLabel.animate) {
+        countLabel.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], 200);
+      }
+    }
+
+    // ====================================================================
+    // SOUND. Made from scratch with the Web Audio API: no sound files.
+    // An oscillator makes a tone; a gain node is its volume knob.
+    // ====================================================================
+    function playSound(pitch, loudness) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();   // phones put sound to sleep when you switch apps
+      const now = audio.currentTime;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "triangle";
+      tone.frequency.setValueAtTime(pitch, now);
+      tone.frequency.exponentialRampToValueAtTime(pitch / 4, now + 0.12);   // slide the pitch down fast: "bloop"
+      volume.gain.setValueAtTime(loudness, now);
+      volume.gain.exponentialRampToValueAtTime(0.001, now + 0.15);          // fade out quickly
+      tone.connect(volume);
+      volume.connect(audio.destination);               // destination = the speakers
+      tone.start(now);
+      tone.stop(now + 0.16);
+    }
+
+    // ====================================================================
+    // THE GAME LOOP. The browser calls frame() just before every screen
+    // refresh. Each time, we update the world a tiny bit, then redraw all of it.
+    // ====================================================================
+    function frame(now) {
+      // dt = seconds since the last frame. Multiplying every movement by dt
+      // makes the game run at the same speed on a 60Hz iPad and a 480Hz monitor.
+      // The cap (0.05) stops a huge jump after the tab has been in the background.
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(frame);   // "call me again for the next frame"
+    }
+
+    // Move everything forward by dt seconds.
+    function update(dt) {
+      for (const b of balloons) {
+        b.y -= b.speed * dt;          // float up
+        b.sway += dt * 1.5;           // sway side to side
+      }
+
+      // Keep only the balloons that haven't floated off the top (string and all).
+      // filter() is like a Python list comprehension: [b for b in balloons if ...]
+      balloons = balloons.filter((b) => place(b).y > -place(b).r * 2.5);
+
+      // Send up a new balloon every half second or so, up to the limit.
+      spawnTimer -= dt;
+      if (spawnTimer <= 0 && balloons.length < MAX_BALLOONS) {
+        addBalloon();
+        spawnTimer = 0.4 + Math.random() * 0.6;
+      }
+
+      for (const c of confetti) {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vy += 900 * dt;             // gravity pulls it down
+        c.life -= dt * 1.4;           // fades out in about 0.7 seconds
+      }
+      confetti = confetti.filter((c) => c.life > 0);
+    }
+
+    // Wipe the canvas and draw everything again from scratch.
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      for (const b of balloons) drawBalloon(b);
+
+      for (const c of confetti) {
+        ctx.globalAlpha = c.life;     // see-through as it fades
+        ctx.fillStyle = c.color;
+        ctx.fillRect(c.x - c.size / 2, c.y - c.size / 2, c.size, c.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawBalloon(b) {
+      const { x, y, r } = place(b);   // shorthand for: x = place(b).x, y = place(b).y, r = place(b).r
+
+      // String
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.3)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y + r);
+      ctx.quadraticCurveTo(x + r * 0.3, y + r * 1.6, x, y + r * 2.2);
+      ctx.stroke();
+
+      // Body (an oval, slightly taller than wide)
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Knot (a small triangle at the bottom)
+      ctx.beginPath();
+      ctx.moveTo(x, y + r * 0.95);
+      ctx.lineTo(x - r * 0.13, y + r * 1.13);
+      ctx.lineTo(x + r * 0.13, y + r * 1.13);
+      ctx.closePath();
+      ctx.fill();
+
+      // Shine (a pale oval, top left)
+      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.14, r * 0.25, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // ====================================================================
+    // INPUT. "pointerdown" fires for a finger, a mouse or a pen, the
+    // instant it touches. Each finger gets its own event, so two kids can
+    // pop at the same time.
+    // ====================================================================
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state !== "playing") return;
+
+      // Check from the last balloon to the first, because later balloons
+      // are drawn on top. The one you can see is the one that pops.
+      for (let i = balloons.length - 1; i >= 0; i--) {
+        const spot = place(balloons[i]);
+        // The canvas fills the window, so clientX/clientY are canvas positions.
+        const distance = Math.hypot(event.clientX - spot.x, event.clientY - spot.y);
+        if (distance < spot.r * 1.2) {      // 1.2 = a bit bigger than the balloon, so near misses count
+          popBalloon(i);
+          return;
+        }
+      }
+
+      // Missed every balloon. Still give a little sparkle and a soft sound,
+      // so every tap does something.
+      burst(event.clientX, event.clientY, 5, "#ffffff");
+      playSound(300, 0.15);
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;                              // holding a key down only counts once
+      if (event.key === "Escape") {
+        showStartScreen();
+      } else if (event.key === " " || event.key === "Enter") {
+        if (event.target.closest("button, a")) return;       // a focused button or link handles the key itself
+        event.preventDefault();                              // stop Space from scrolling the page
+        if (state === "start") startGame();
+        else popHighestBalloon();
+      }
+    });
+
+    // Stop the right-click / long-press menu from appearing over the game.
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+    playButton.addEventListener("click", startGame);
+    pauseButton.addEventListener("click", showStartScreen);
+    window.addEventListener("resize", resize);
+
+    // ====================================================================
+    // SWITCHING SCREENS
+    // ====================================================================
+    function startGame() {
+      state = "playing";
+      startScreen.hidden = true;
+      pauseButton.hidden = false;
+      playButton.blur();              // let go of keyboard focus, so Space now goes to the game
+
+      // Browsers only allow sound after a tap or key press, so the sound
+      // system is switched on here, not when the page loads.
+      try {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+        audio.resume();
+      } catch (error) {
+        audio = null;                 // no sound on this device; the game still works
+      }
+      playSound(700, 0.3);            // a little "here we go" sound
+    }
+
+    function showStartScreen() {
+      state = "start";
+      startScreen.hidden = false;
+      pauseButton.hidden = true;
+      pauseButton.blur();
+    }
+
+    // ====================================================================
+    // START-UP. Runs once when the page loads.
+    // ====================================================================
+    resize();
+    for (let i = 0; i < 4; i++) {     // put a few balloons in the sky so it isn't empty at first
+      addBalloon();
+      balloons[i].y = 0.2 + Math.random() * 0.7;
+    }
+    showCount(false);
+    requestAnimationFrame(frame);     // start the game loop
+  </script>
+</body>
+</html>
