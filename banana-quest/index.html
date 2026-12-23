@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<!--
+  BANANA QUEST  (banana-quest/index.html in the `games` repo)
+
+  What it is: A little jungle adventure for small kids. A monkey explores a
+  jungle that is several screens long. A banana tree drops a banana each time
+  the monkey shakes it, and the bananas he walks over pile up on his head. At
+  the far end sits a hungry gorilla who is thinking about bananas. Bring him
+  enough and he drums his chest, there's a party, and a new jungle begins.
+  Each jungle opens with a look at the gorilla, then the camera travels back
+  to the monkey. Nobody can lose and there is no timer.
+
+  Controls:
+    Touch / mouse: press where the monkey should go. Keep your finger down and
+                   he keeps running that way. Press a banana tree and he runs
+                   over and shakes it. Press a banana on the ground and he
+                   fetches it. A press during the opening look at the gorilla
+                   skips it.
+    Keyboard:      Left and Right arrows walk. Space or Enter starts the game,
+                   then sends the monkey to the next useful thing (and shakes
+                   the tree once he is there). Escape goes back to the start screen.
+    Buttons:       big green button = play
+                   small pause button (top right) = back to the start screen
+                   house (bottom left of the start screen) = back to all games
+
+  Ideas for what to add next:
+    - Friends hiding in the bushes (a parrot, a frog, a turtle) who pop out
+      when you find them, then follow the monkey in a parade.
+    - A river to cross by swinging on a vine.
+    - Pick your hero on the start screen: the monkey or the gorilla.
+    - The gorilla asks for more bananas each time, or for other fruit too.
+    - Draw the gorilla from shapes, like the Car Wash cars, so that his arms
+      can really beat his chest (and he stays sharp on a big screen).
+    - Clouds and a sun. Sunset and night-time jungles as you finish more of them.
+    - Footsteps, a leafy rustle made from noise, a mute button for parents.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8fd9ff">
+  <!-- Full screen on phones: when this page is added to the Home Screen, these
+       lines make it open like an app, with no address bar or browser buttons. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">   <!-- use the whole screen, even behind the clock -->
+  <meta name="apple-mobile-web-app-title" content="Banana Quest">                   <!-- the name under the icon -->
+  <title>Banana Quest</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐒</text></svg>">
+  <!-- The picture for this page's Home Screen button on iPhones and iPads (icon.png, in this folder). -->
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    /* Lets us hide things from JavaScript with  element.hidden = true  */
+    [hidden] { display: none !important; }
+
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+
+    body {
+      background: linear-gradient(#8fd9ff, #e9ffd9);   /* the sky, fading to pale green near the ground */
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      /* The next lines stop the browser from scrolling, zooming, selecting
+         text or showing pop-up menus while small fingers are pressing. */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* The canvas is the drawing surface. It covers the whole window. */
+    canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* "🍌 12" in the top left corner */
+    #counter {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));      /* env(...) keeps clear of the notch on phones */
+      left: max(16px, env(safe-area-inset-left));
+      font-size: clamp(1.6rem, 6vmin, 2.6rem);       /* vmin = 1% of the screen's shorter side */
+      font-weight: 800;
+      color: #2b2d42;
+      pointer-events: none;                          /* presses pass through to the game underneath */
+    }
+    #count { display: inline-block; }
+
+    #pauseButton {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.65);
+      cursor: pointer;
+    }
+    #pauseButton svg { width: 100%; height: 100%; fill: #2b2d42; }
+
+    /* The start screen sits on top of the canvas, see-through so the jungle shows behind it. */
+    #startScreen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.35);
+    }
+
+    #playButton {
+      width: min(50vmin, 260px);
+      height: min(50vmin, 260px);
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: #34c759;
+      box-shadow: 0 10px 0 #1f9a40;
+      cursor: pointer;
+      animation: pulse 0.9s ease-in-out infinite alternate;   /* gently grows and shrinks: "tap me!" */
+    }
+    #playButton svg { width: 100%; height: 100%; fill: white; }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.08); }
+    }
+
+    #homeButton {
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.8);
+      font-size: 34px;
+      text-decoration: none;
+    }
+
+    button:focus-visible, a:focus-visible { outline: 5px solid #2b2d42; outline-offset: 4px; }
+  </style>
+</head>
+
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="counter"><span id="food">🍌</span> <span id="count">0</span></div>
+
+  <button id="pauseButton" aria-label="Pause" hidden>
+    <svg viewBox="0 0 100 100"><rect x="30" y="28" width="14" height="44" rx="4"/><rect x="56" y="28" width="14" height="44" rx="4"/></svg>
+  </button>
+
+  <div id="startScreen">
+    <button id="playButton" aria-label="Play">
+      <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+    </button>
+    <a id="homeButton" href="../index.html" aria-label="Back to all games">🏠</a>
+  </div>
+
+  <script>
+    // ====================================================================
+    // SETTINGS. Safe things to play with: change one, save, refresh.
+    // ====================================================================
+    const HERO = "🐒";            // who you play. Try "🐘" or "🐶". (Animal emoji face left, so the game flips him to run right.)
+    const FRIEND = "🦍";          // who is waiting at the far end of the jungle
+    const FOOD = "🍌";            // what grows on the trees
+    const WORLD_LENGTH = 6;       // how long the jungle is. 1 is about one screen height (see THE WORLD below)
+    const TREES = 5;              // banana trees in each jungle
+    const BANANAS_PER_TREE = 3;   // bananas on each tree
+    const GORILLA_WANTS = 6;      // bananas the gorilla asks for
+    const RUN_SPEED = 0.9;        // how fast the monkey runs, in world units per second
+    const HINT_AFTER = 4;         // seconds without a touch before a hand points at the next thing to do
+    const PARTY_SECONDS = 3.5;    // how long the party lasts before a new jungle begins
+    const TOUR_WAIT = 0.9;        // seconds a new jungle spends showing you the gorilla before the camera heads back to the monkey
+    const CONFETTI_PER_BURST = 18;   // bits of confetti in each burst at the party
+    const COLORS = ["#ff5d5d", "#ff9f1c", "#ffd23f", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];   // confetti
+    const LEAF_COLORS = ["#2f9e4f", "#3fb85f", "#8fdc6a"];    // leaves that fall when a tree is shaken
+    const FLOWERS = ["🌸", "🌼", "🌺", "🍄"];                  // dotted about in the grass
+
+    // Sizes, in world units. These are for the code more than for playing with.
+    const HERO_SIZE = 0.2;        // how wide the monkey is
+    const GORILLA_SIZE = 0.4;
+    const TREE_HEIGHT = 0.46;     // how high up a tree's leaves and bananas are
+    const HERO_LEFT = 0.12;       // as far left as the monkey can go
+    const GLIDE = 5;              // how quickly the camera closes in on the spot it is aiming for
+    const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319];   // the notes C D E G A C D E. Any of them sound nice together.
+
+    // The name our count is saved under. All of your games share one storage
+    // area on github.io, so each key starts with the game's name to avoid mix-ups.
+    const SAVE_KEY = "games.banana-quest.bananas";
+
+    // ====================================================================
+    // PAGE ELEMENTS. Grab the HTML pieces we need to talk to.
+    // ====================================================================
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");          // ctx is the "pen" we draw with
+    const startScreen = document.getElementById("startScreen");
+    const playButton = document.getElementById("playButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const countLabel = document.getElementById("count");
+
+    // ====================================================================
+    // STATE. Everything the game remembers while it runs.
+    // ====================================================================
+    let state = "start";         // "start" = start screen is showing, "playing" = presses move the monkey
+    let phase = "gathering";     // what is going on in the jungle: "gathering" bananas, a "party", or "changing" to a new jungle
+    let hero = null;             // the monkey (an object, like a Python dict). newJungle() makes it.
+    let gorilla = null;          // the gorilla
+    let trees = [];              // the banana trees (a list, like a Python list)
+    let loose = [];              // bananas that have dropped off a tree and not been picked up yet
+    let flying = [];             // bananas on their way from the monkey to the gorilla
+    let bits = [];               // short-lived bits: confetti, falling leaves, hearts, sparkles
+    let scenery = { hills: [], backTrees: [], flowers: [] };   // things that are only there to look nice
+    let camera = 0;              // which part of the jungle is in the middle of the screen. See THE WORLD.
+    let touring = false;         // true while the camera is showing off a new jungle instead of following the monkey
+    let tourWait = 0;            // seconds the tour still has to spend looking at the gorilla
+    let steer = null;            // the finger (or mouse) that is steering right now. See INPUT.
+    let keys = { left: false, right: false };   // which arrow keys are held down
+    let keyWalking = false;      // true while an arrow key is moving the monkey
+    let feedWait = 0;            // seconds until the monkey hands over his next banana
+    let partyTime = 0;           // seconds of party left
+    let confettiWait = 0;        // seconds until the next burst of party confetti
+    let curtainTime = 0;         // the white flash between two jungles: it counts down from 1 to 0
+    let bubbleBoing = 0;         // seconds the gorilla's thought bubble has left to "boing"
+    let idleTime = 0;            // seconds since anyone last touched the game
+    let clock = 0;               // seconds the game has been running; used for bounces and wobbles
+    let total = loadTotal();     // how many bananas gorillas have been fed on this device, ever
+    let width = 0;               // screen size in pixels, set by resize()
+    let height = 0;
+    let unit = 1;                // how many pixels one world unit is, set by resize()
+    let groundY = 0;             // how far down the screen the ground is, in pixels, set by resize()
+    let audio = null;            // the sound system; created on the first tap
+    let lastTime = 0;            // when the previous frame was drawn
+
+    // ====================================================================
+    // SAVING. localStorage keeps small bits of text on this device.
+    // It can be blocked (private browsing, for example), so every use is
+    // wrapped in try/catch: if it fails, the game carries on without saving.
+    // ====================================================================
+    function loadTotal() {
+      try {
+        const saved = Number(localStorage.getItem(SAVE_KEY));
+        // Only trust a sensible number. Anything else (nothing saved yet, or junk) counts as 0.
+        return Number.isFinite(saved) && saved > 0 ? Math.floor(saved) : 0;
+      } catch (error) {
+        return 0;
+      }
+    }
+
+    function saveTotal() {
+      try {
+        localStorage.setItem(SAVE_KEY, total);
+      } catch (error) {
+        // Not saved. That's fine, the game still works.
+      }
+    }
+
+    // ====================================================================
+    // SCREEN SIZE. Runs at the start and whenever the window changes
+    // (including when a phone or iPad is rotated).
+    // ====================================================================
+    function resize() {
+      // Phones pack 2 or 3 real pixels into each "CSS pixel". We make the
+      // canvas that much bigger inside so drawings stay sharp, then scale
+      // the pen so the rest of the code can ignore the difference.
+      const sharpness = window.devicePixelRatio || 1;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * sharpness);
+      canvas.height = Math.round(height * sharpness);
+      ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+
+      // One world unit is the screen's height, or a bit more than its width
+      // if that is smaller (a phone held upright). The ground sits low on
+      // the screen, with a strip of grass underneath it.
+      unit = Math.max(1, Math.min(height, width * 1.1));
+      groundY = height / 2 + unit * 0.35;
+    }
+
+    // ====================================================================
+    // THE WORLD. The jungle is much wider than the screen, so nothing in it
+    // is stored in screen pixels. Everything has a WORLD position instead:
+    //   x = how far along the jungle it is: 0 is the left end, WORLD_LENGTH the right end.
+    //   y = how high above the ground it is: 0 is the ground, and UP is plus
+    //       (like a graph in math class, and the opposite of screen pixels).
+    //
+    // `camera` is the world x that is in the middle of the screen right now.
+    // Slide the camera along and the whole jungle scrolls. toScreen() turns
+    // a world position into screen pixels and toWorld() goes the other way.
+    // Drawing and press-checking both use them, so they always agree.
+    // ====================================================================
+    function toScreen(x, y) {
+      return { x: (x - camera) * unit + width / 2, y: groundY - y * unit };
+    }
+
+    function toWorld(screenX, screenY) {
+      return { x: (screenX - width / 2) / unit + camera, y: (groundY - screenY) / unit };
+    }
+
+    // Keep a number between a lowest and a highest value.
+    function clamp(value, low, high) {
+      return Math.max(low, Math.min(high, value));
+    }
+
+    // The nearest place to x that the camera is allowed to be, so that we
+    // never see past either end of the jungle.
+    function cameraLimit(x) {
+      const half = width / unit / 2;                            // half of what fits across the screen, in world units
+      if (half * 2 >= WORLD_LENGTH) return WORLD_LENGTH / 2;    // a very wide screen shows the whole jungle
+      return clamp(x, half, WORLD_LENGTH - half);
+    }
+
+    function pick(list) {
+      return list[Math.floor(Math.random() * list.length)];   // like Python's random.choice
+    }
+
+    // Build a fresh jungle: trees full of bananas, a hungry gorilla at the
+    // far end, and the monkey back at the start with nothing on his head.
+    function newJungle() {
+      const treeCount = Math.max(1, Math.floor(TREES));               // at least one tree, whatever SETTINGS says
+      const perTree = Math.max(1, Math.floor(BANANAS_PER_TREE));
+
+      gorilla = {
+        kind: "gorilla",
+        x: WORLD_LENGTH - 0.5,
+        wants: clamp(Math.floor(GORILLA_WANTS), 1, treeCount * perTree),   // never more than the jungle grows
+        fed: 0,              // bananas he has eaten so far
+        chomp: 0,            // seconds of "gulp" animation left
+        asked: false,        // true once he has asked a monkey with no bananas for some
+      };
+
+      hero = {
+        x: 0.3,
+        targetX: null,       // the world x he is running to (null = standing still)
+        goal: null,          // the tree, banana or gorilla he was sent to (null = just a spot on the ground)
+        facing: 1,           // 1 = looking right, -1 = looking left
+        carried: 0,          // bananas on his head
+        running: false,
+        bump: 0,             // seconds of "bump the tree" animation left
+      };
+
+      // Spread the trees out between the start and the gorilla, each one nudged a little.
+      trees = [];
+      const first = 0.7;
+      const last = gorilla.x - 0.95;
+      for (let i = 0; i < treeCount; i++) {
+        const along = treeCount === 1 ? 0 : i / (treeCount - 1);      // 0 for the first tree, up to 1 for the last
+        const nudge = i === 0 ? 0 : (Math.random() - 0.5) * 0.25;     // the first tree stays put, in view at the start
+        trees.push({
+          kind: "tree",
+          x: first + (last - first) * along + nudge,
+          lean: (Math.random() - 0.5) * 0.12,     // how far its top leans to one side
+          bananas: perTree,
+          shake: 0,                               // 1 = just shaken, fading to 0
+        });
+      }
+
+      loose = [];
+      flying = [];
+
+      // Scenery. Hills and far-off trees are spaced out by random steps.
+      scenery = { hills: [], backTrees: [], flowers: [] };
+      for (let x = -1.5; x < WORLD_LENGTH + 1.5; x += 0.3 + Math.random() * 0.25) {
+        scenery.hills.push({ x: x, size: 0.3 + Math.random() * 0.3 });
+      }
+      for (let x = -1.5; x < WORLD_LENGTH + 1.5; x += 0.35 + Math.random() * 0.4) {
+        scenery.backTrees.push({ x: x, size: 0.5 + Math.random() * 0.35 });
+      }
+      for (let x = 0.1; x < WORLD_LENGTH; x += 0.15 + Math.random() * 0.3) {
+        scenery.flowers.push({ x: x, depth: Math.random(), flower: pick(FLOWERS) });   // depth: 0 = top of the grass, 1 = bottom
+      }
+
+      // Every jungle starts with a look at the hungry gorilla. After that the
+      // camera travels back along the jungle to the monkey (see update()).
+      camera = cameraLimit(gorilla.x);
+      touring = true;
+      tourWait = TOUR_WAIT;
+    }
+
+    // ====================================================================
+    // THE QUEST. Finding things, shaking trees, feeding the gorilla.
+    // ====================================================================
+
+    // Where banana number `index` hangs on a tree, as a world position.
+    // The pattern repeats lower down if a tree has more than five.
+    const HANGING = [[-0.075, -0.07], [0.075, -0.07], [0, -0.115], [-0.14, -0.035], [0.14, -0.035]];   // [x, y] from the treetop
+    function bananaSpot(tree, index) {
+      const place = HANGING[index % HANGING.length];
+      return {
+        x: tree.x + tree.lean + place[0],
+        y: TREE_HEIGHT + place[1] - Math.floor(index / HANGING.length) * 0.06,
+      };
+    }
+
+    // What is at this world position: a loose banana, a tree, the gorilla,
+    // or nothing (null)? The areas are bigger than the pictures, so a near
+    // miss still counts. Bananas on the ground are checked first: one lying
+    // by a tree is what you meant, not the tree behind it. (Bananas still
+    // in the air don't count, or they would get in the way of shaking.)
+    // Trees and the gorilla stop at the ground, so the grass along the
+    // bottom of the screen is always free for steering.
+    function thingAt(spot) {
+      for (const banana of loose) {
+        const distance = Math.hypot(spot.x - banana.x, spot.y - banana.y);   // hypot = straight-line distance
+        if (banana.y < 0.2 && distance < 0.12) return banana;
+      }
+      for (const tree of trees) {
+        const offCenter = Math.abs(spot.x - (tree.x + tree.lean / 2));
+        const reach = spot.y > TREE_HEIGHT - 0.2 ? 0.27 : 0.15;     // the leafy top is wider than the trunk
+        if (offCenter < reach && spot.y > -0.03 && spot.y < TREE_HEIGHT + 0.28) return tree;
+      }
+      if (Math.abs(spot.x - gorilla.x) < 0.3 && spot.y > -0.03) return gorilla;
+      return null;
+    }
+
+    // The most useful thing to do next. The pointing hand shows it, and the
+    // Space key sends the monkey to it.
+    function nextThing() {
+      const stillWanted = gorilla.wants - gorilla.fed - flying.length;
+      if (hero.carried >= stillWanted) return gorilla;         // he has enough: take them to the gorilla
+
+      let best = null;                                         // otherwise the nearest banana on the ground...
+      for (const banana of loose) {
+        if (best === null || Math.abs(banana.x - hero.x) < Math.abs(best.x - hero.x)) best = banana;
+      }
+      if (best !== null) return best;
+
+      for (const tree of trees) {                              // ...or else the nearest tree that still has some
+        if (tree.bananas === 0) continue;                      // "continue" = skip to the next tree
+        if (best === null || Math.abs(tree.x - hero.x) < Math.abs(best.x - hero.x)) best = tree;
+      }
+      return best !== null ? best : gorilla;                   // "a ? b : c" means: if a then b, otherwise c
+    }
+
+    // Send the monkey to a tree, a banana or the gorilla. update() does the
+    // walking, and arrive() runs when he gets there.
+    function goTo(thing) {
+      hero.goal = thing;
+      if (thing.kind === "tree") {
+        const side = hero.x <= thing.x ? -1 : 1;               // stop beside the trunk, on the side he comes from
+        hero.targetX = thing.x + side * 0.12;
+      } else if (thing.kind === "gorilla") {
+        hero.targetX = gorilla.x - 0.3;
+        gorilla.asked = false;                                 // if the monkey is already there with nothing, the gorilla asks again
+      } else {
+        hero.targetX = thing.x;                                // a banana on the ground
+      }
+    }
+
+    // The monkey has reached the spot he was running to.
+    function arrive() {
+      const goal = hero.goal;
+      hero.goal = null;
+      if (goal === null) return;          // it was just a spot on the ground
+      steer = null;                       // that press has done its job
+      if (goal.kind === "tree") {
+        hero.facing = goal.x > hero.x ? 1 : -1;      // turn to face the tree
+        shakeTree(goal);
+      }
+    }
+
+    // The monkey bumps a tree. One banana drops, if there are any left.
+    function shakeTree(tree) {
+      tree.shake = 1;
+      hero.bump = 0.2;
+      burst(tree.x + tree.lean, TREE_HEIGHT, 6, LEAF_COLORS);   // a few leaves come loose
+      playSlide(260, 520, 0.12, 0);                             // "boing-oing-oing"
+      playSlide(300, 600, 0.12, 0.08);
+      playSlide(340, 680, 0.1, 0.16);
+      if (tree.bananas > 0) {
+        tree.bananas -= 1;
+        const spot = bananaSpot(tree, tree.bananas);
+        loose.push({
+          kind: "banana",
+          x: spot.x,
+          y: spot.y,
+          vx: (Math.random() - 0.5) * 0.5,   // v = velocity: how fast it moves sideways...
+          vy: 0.5,                           // ...and upward. It pops up a little, then gravity takes over.
+          resting: false,                    // true once it has stopped bouncing
+          taken: false,                      // true once the monkey has picked it up
+        });
+      }
+    }
+
+    // The monkey picks up a banana.
+    function collect(banana) {
+      banana.taken = true;
+      hero.carried += 1;
+      playNote(SCALE[(hero.carried - 1) % SCALE.length], 0);   // each banana rings one note higher. % wraps round at the end of the list.
+      puff("✨", banana.x, banana.y + 0.06);
+    }
+
+    // A banana has reached the gorilla's mouth.
+    function gorillaEats() {
+      gorilla.fed += 1;
+      gorilla.chomp = 0.25;
+      gorilla.asked = false;
+      total += 1;
+      saveTotal();
+      showCount(true);
+      playSlide(360, 180, 0.2, 0);                             // "nom"
+      playNote(SCALE[(gorilla.fed - 1) % SCALE.length], 0.05);
+      puff("❤️", gorilla.x - 0.05, GORILLA_SIZE);
+      if (gorilla.fed >= gorilla.wants) startParty();
+    }
+
+    // The gorilla asks for bananas: when a new jungle begins, and whenever
+    // the monkey turns up with none.
+    function gorillaAsks() {
+      gorilla.asked = true;
+      bubbleBoing = 0.3;
+      playSlide(260, 390, 0.15, 0);                            // "hoo hoo?"
+      playSlide(260, 390, 0.15, 0.2);
+    }
+
+    // The gorilla is full! He drums his chest and everybody celebrates.
+    function startParty() {
+      phase = "party";
+      partyTime = PARTY_SECONDS;
+      confettiWait = 0;
+      hero.targetX = null;
+      hero.goal = null;
+      steer = null;
+      // Eight thumps on his chest: left fist, right fist, left fist... Each
+      // is a tone that drops very fast, which is what makes a thump. A real
+      // drum is lower, but a phone's small speaker can't play low notes, so
+      // these start high enough for it. "triangle" is a slightly buzzier tone.
+      for (let i = 0; i < 8; i++) {
+        playSlide(i % 2 === 0 ? 400 : 340, 90, 0.45, i * 0.15, "triangle");
+      }
+      playTune([523, 659, 784, 1047], 1.3);                    // then the notes C, E, G, C going up: "ta-da!"
+    }
+
+    // ====================================================================
+    // SHORT-LIVED BITS: confetti, leaves, hearts and sparkles. They use
+    // world positions too, so they stay put while the jungle scrolls.
+    // ====================================================================
+
+    // Throw some colored squares out from a point. `colors` is a list to pick from.
+    function burst(x, y, howMany, colors) {
+      for (let i = 0; i < howMany; i++) {
+        const angle = Math.random() * Math.PI * 2;   // a random direction (a full circle is 2 × pi)
+        const speed = 0.3 + Math.random() * 0.7;     // world units per second
+        bits.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed + 0.4,         // the + 0.4 is an extra upward kick
+          pull: 2,                                   // gravity
+          size: 0.012 + Math.random() * 0.016,
+          color: pick(colors),
+          emoji: null,
+          life: 1,                                   // counts down to 0, then the bit is removed
+        });
+      }
+    }
+
+    // One emoji that floats upward and fades: a heart or a sparkle.
+    function puff(emoji, x, y) {
+      bits.push({ x: x, y: y, vx: (Math.random() - 0.5) * 0.2, vy: 0.3, pull: 0, size: 0.09, color: null, emoji: emoji, life: 1 });
+    }
+
+    function showCount(bump) {
+      countLabel.textContent = total;
+      // A quick "boing" on the number each time it goes up.
+      if (bump && countLabel.animate) {
+        countLabel.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], 200);
+      }
+    }
+
+    // ====================================================================
+    // SOUND. Made from scratch with the Web Audio API: no sound files.
+    // An oscillator makes a tone; a gain node is its volume knob. Every
+    // sound can start `delay` seconds from now, because the sound system
+    // has its own clock and notes can be lined up ahead of time.
+    // ====================================================================
+
+    // A short tone that slides from one pitch to another. Sliding up is a
+    // "boing" or a question; sliding down is a "boink" or a "nom".
+    // `wave` is the kind of tone. Leave it out for "sine", which is smooth.
+    function playSlide(fromPitch, toPitch, loudness, delay, wave) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();   // phones put sound to sleep when you switch apps
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = wave || "sine";                      // "a || b" means: use a, but if a is missing, use b
+      tone.frequency.setValueAtTime(fromPitch, start);
+      tone.frequency.exponentialRampToValueAtTime(toPitch, start + 0.08);
+      volume.gain.setValueAtTime(loudness, start);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.1);     // fade out quickly
+      tone.connect(volume);
+      volume.connect(audio.destination);               // destination = the speakers
+      tone.start(start);
+      tone.stop(start + 0.11);
+    }
+
+    // A steady "ding".
+    function playNote(pitch, delay) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "sine";                               // a pure, bell-like tone
+      tone.frequency.setValueAtTime(pitch, start);
+      volume.gain.setValueAtTime(0.18, start);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.3);   // ring out for 0.3 seconds
+      tone.connect(volume);
+      volume.connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.32);
+    }
+
+    // Play a list of notes one after another, 0.12 seconds apart.
+    function playTune(pitches, delay) {
+      for (let i = 0; i < pitches.length; i++) {
+        playNote(pitches[i], delay + i * 0.12);
+      }
+    }
+
+    // ====================================================================
+    // THE GAME LOOP. The browser calls frame() just before every screen
+    // refresh. Each time, we update the world a tiny bit, then redraw all of it.
+    // ====================================================================
+    function frame(now) {
+      // dt = seconds since the last frame. Multiplying every movement by dt
+      // makes the game run at the same speed on a 60Hz iPad and a 480Hz monitor.
+      // The cap (0.05) stops a huge jump after the tab has been in the background.
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(frame);   // "call me again for the next frame"
+    }
+
+    // Move everything forward by dt seconds.
+    function update(dt) {
+      clock += dt;
+      idleTime += dt;
+
+      moveHero(dt);
+      moveBananas(dt);
+      feedGorilla(dt);
+
+      // These all count down to 0, but never below it.
+      for (const tree of trees) tree.shake = Math.max(0, tree.shake - dt * 2.5);
+      hero.bump = Math.max(0, hero.bump - dt);
+      gorilla.chomp = Math.max(0, gorilla.chomp - dt);
+      bubbleBoing = Math.max(0, bubbleBoing - dt);
+
+      // The party: confetti somewhere on screen about twice a second, then it's over.
+      if (phase === "party") {
+        partyTime -= dt;
+        confettiWait -= dt;
+        if (confettiWait <= 0) {
+          confettiWait = 0.45;
+          const across = (width / unit) * (Math.random() - 0.5) * 0.8;     // somewhere across the screen, in world units
+          burst(camera + across, 0.25 + Math.random() * 0.4, CONFETTI_PER_BURST, COLORS);
+          puff("❤️", gorilla.x - 0.05, GORILLA_SIZE);
+        }
+        if (partyTime <= 0) {
+          phase = "changing";
+          curtainTime = 1;            // start the white flash
+        }
+      }
+
+      // The flash between jungles. Halfway through, when the screen is
+      // completely white, we swap the old jungle for a new one.
+      if (curtainTime > 0) {
+        curtainTime = Math.max(0, curtainTime - dt * 1.25);
+        if (phase === "changing" && curtainTime <= 0.5) {
+          newJungle();
+          phase = "gathering";
+          if (state === "playing") gorillaAsks();   // the new gorilla is hungry too
+        }
+      }
+
+      for (const bit of bits) {
+        bit.x += bit.vx * dt;
+        bit.y += bit.vy * dt;
+        bit.vy -= bit.pull * dt;      // gravity pulls it down (down is minus in the world)
+        bit.life -= dt * 1.3;         // fades out in about 0.8 seconds
+      }
+      bits = bits.filter((bit) => bit.life > 0);   // like a Python list comprehension: [b for b in bits if b.life > 0]
+
+      moveCamera(dt);
+    }
+
+    function moveCamera(dt) {
+      // The camera aims at the monkey and a little way ahead of him. A
+      // gliding camera trails behind anything that moves, by speed / GLIDE.
+      // So while he runs we aim that much further ahead, and it keeps up.
+      const ahead = 0.12 + (hero.running ? RUN_SPEED / GLIDE : 0);
+      const lookAt = cameraLimit(hero.x + hero.facing * ahead);
+      if (touring) {
+        // The tour of a new jungle: wait on the gorilla for a moment, then
+        // travel back to the monkey at a steady speed, so you see every
+        // tree on the way. It waits for the start screen to go.
+        if (state === "playing") {
+          tourWait = Math.max(0, tourWait - dt);
+          if (tourWait === 0) {
+            const step = 3 * dt;                         // 3 world units per second
+            if (Math.abs(lookAt - camera) <= step) endTour();
+            else camera += lookAt > camera ? step : -step;
+          }
+        }
+      } else {
+        // Normally the camera glides: each frame it covers part of the
+        // distance that is left, which makes it start quickly and settle gently.
+        camera += (lookAt - camera) * Math.min(1, dt * GLIDE);
+      }
+      camera = cameraLimit(camera);   // the limits change when the screen is rotated
+    }
+
+    function endTour() {
+      touring = false;
+      idleTime = HINT_AFTER;          // show the pointing hand straight away
+    }
+
+    // Work out where the monkey should be heading, then take one step.
+    function moveHero(dt) {
+      hero.running = false;
+      if (state !== "playing" || phase !== "gathering") return;   // he stays put on the start screen and at the party
+
+      // Arrow keys: walk for as long as exactly one of them is held down.
+      if (keys.left !== keys.right) {
+        if (touring) endTour();
+        hero.goal = null;
+        steer = null;
+        hero.targetX = hero.x + (keys.right ? 1 : -1);   // always a little way ahead of him
+        keyWalking = true;
+        idleTime = 0;
+      } else if (keyWalking) {
+        keyWalking = false;                              // the key was let go: stop
+        hero.targetX = null;
+      }
+
+      // A finger that is still down keeps steering. The jungle scrolls under
+      // the finger, so we ask each frame which world x it is over now.
+      if (steer !== null && hero.goal === null) {
+        hero.targetX = toWorld(steer.x, steer.y).x;
+      }
+
+      if (hero.targetX === null) return;                 // nowhere to go
+      hero.targetX = clamp(hero.targetX, HERO_LEFT, gorilla.x - 0.3);   // he can't leave the jungle or walk through the gorilla
+
+      const gap = hero.targetX - hero.x;                 // how far there is to go (minus = to the left)
+      const step = RUN_SPEED * dt;                       // how far he can run in this frame
+      if (Math.abs(gap) <= Math.max(step, 0.01)) {       // close enough: he's there
+        hero.x = hero.targetX;
+        hero.targetX = null;
+        arrive();
+      } else {
+        hero.facing = gap > 0 ? 1 : -1;
+        hero.x += hero.facing * step;
+        hero.running = true;
+      }
+    }
+
+    // Bananas that are falling, bouncing or lying about.
+    function moveBananas(dt) {
+      for (const banana of loose) {
+        if (!banana.resting) {
+          banana.vy -= 3 * dt;                           // gravity
+          banana.x = clamp(banana.x + banana.vx * dt, HERO_LEFT, gorilla.x - 0.3);   // it can't roll out of reach
+          banana.y += banana.vy * dt;
+          if (banana.y <= 0.04) {                        // it hit the ground
+            banana.y = 0.04;
+            if (banana.vy < -0.5) {                      // still falling fast: bounce, but not as high
+              banana.vy = -banana.vy * 0.4;
+              banana.vx *= 0.5;
+              playSlide(700, 350, 0.08, 0);              // "boink"
+            } else {
+              banana.resting = true;
+            }
+          }
+        }
+        // The monkey picks up any banana he can reach.
+        if (banana.y < 0.25 && Math.abs(banana.x - hero.x) < 0.14) collect(banana);
+      }
+      loose = loose.filter((banana) => !banana.taken);
+
+      // Bananas in the air, on their way to the gorilla.
+      for (const banana of flying) {
+        banana.trip += dt / 0.4;                         // the trip takes 0.4 seconds. trip goes from 0 to 1.
+        if (banana.trip >= 1) gorillaEats();
+      }
+      flying = flying.filter((banana) => banana.trip < 1);
+    }
+
+    // When the monkey is beside the gorilla, he hands over one banana at a time.
+    function feedGorilla(dt) {
+      feedWait = Math.max(0, feedWait - dt);
+      if (phase !== "gathering") return;
+      const close = gorilla.x - hero.x < 0.5;
+      if (!close) {
+        gorilla.asked = false;        // the monkey has gone away, so the gorilla may ask again next time
+        return;
+      }
+      const stillWanted = gorilla.wants - gorilla.fed - flying.length;
+      if (hero.carried > 0 && stillWanted > 0) {
+        if (feedWait === 0) {
+          hero.facing = 1;
+          hero.carried -= 1;
+          feedWait = 0.3;
+          flying.push({ fromX: hero.x, fromY: HERO_SIZE + 0.04 + hero.carried * 0.035, trip: 0 });   // it leaves from the top of the pile
+        }
+      } else if (hero.carried === 0 && flying.length === 0 && !gorilla.asked) {
+        gorillaAsks();
+      }
+    }
+
+    // ====================================================================
+    // DRAWING. Wipe the canvas and draw everything again from scratch,
+    // back to front: things drawn later cover things drawn earlier.
+    // ====================================================================
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      drawScenery();
+      for (const tree of trees) drawTree(tree);
+      drawGorilla();
+
+      for (const banana of loose) {
+        const spot = toScreen(banana.x, banana.y);
+        drawEmoji(FOOD, spot.x, spot.y, unit * 0.09);
+      }
+
+      drawHero();
+
+      // Bananas on their way to the gorilla follow an arc: a straight line
+      // from the monkey to his mouth, plus a hump in the middle from sin().
+      for (const banana of flying) {
+        const x = banana.fromX + (gorilla.x - 0.1 - banana.fromX) * banana.trip;
+        const y = banana.fromY + (GORILLA_SIZE * 0.6 - banana.fromY) * banana.trip + Math.sin(banana.trip * Math.PI) * 0.12;
+        const spot = toScreen(x, y);
+        drawEmoji(FOOD, spot.x, spot.y, unit * 0.09);
+      }
+
+      for (const bit of bits) {
+        const spot = toScreen(bit.x, bit.y);
+        const size = bit.size * unit;
+        ctx.globalAlpha = Math.min(1, bit.life * 2);     // see-through for the last half of its life
+        if (bit.emoji) {
+          drawEmoji(bit.emoji, spot.x, spot.y, size);
+        } else {
+          ctx.fillStyle = bit.color;
+          ctx.fillRect(spot.x - size / 2, spot.y - size / 2, size, size);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      drawHint();
+
+      // The flash between jungles: see-through, then solid, then see-through again.
+      if (curtainTime > 0) {
+        ctx.globalAlpha = 1 - Math.abs(curtainTime - 0.5) * 2;
+        ctx.fillStyle = "#fffbe6";
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // A filled circle. Used all over the place.
+    function dot(x, y, r) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);    // arc all the way round = a circle
+      ctx.fill();
+    }
+
+    // A soft shadow on the ground under something, so it looks like it is standing there.
+    function drawShadow(worldX, size) {
+      const spot = toScreen(worldX, 0);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.15)";
+      ctx.beginPath();
+      ctx.ellipse(spot.x, spot.y, size * unit * 0.4, size * unit * 0.07, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Far-away things slide past more slowly than near things. That is what
+    // makes a flat picture look deep (it's called parallax). `depth` says
+    // how much of the camera's movement a layer follows: 1 = all of it.
+    function layerX(x, depth) {
+      return (x - camera * depth) * unit + width / 2;
+    }
+
+    function drawScenery() {
+      // Far-off hills: pale bumps that barely move.
+      ctx.fillStyle = "#c5edb0";
+      for (const hill of scenery.hills) {
+        const x = layerX(hill.x, 0.25);
+        const r = hill.size * unit;
+        if (x + r < 0 || x - r > width) continue;        // off screen: skip it
+        dot(x, groundY, r);
+      }
+
+      // Trees in the middle distance.
+      for (const tree of scenery.backTrees) {
+        const x = layerX(tree.x, 0.55);
+        const s = tree.size * unit;
+        if (x + s < 0 || x - s > width) continue;
+        ctx.fillStyle = "#b9a686";                       // trunk
+        ctx.fillRect(x - s * 0.04, groundY - s * 0.75, s * 0.08, s * 0.75);
+        ctx.fillStyle = "#8ed896";                       // leaves: three overlapping circles
+        dot(x - s * 0.2, groundY - s * 0.75, s * 0.26);
+        dot(x + s * 0.2, groundY - s * 0.78, s * 0.26);
+        ctx.fillStyle = "#7dcf88";
+        dot(x, groundY - s * 0.94, s * 0.3);
+      }
+
+      // The ground: grass from just above the monkey's feet to the bottom of the screen.
+      const grassTop = groundY - unit * 0.025;
+      ctx.fillStyle = "#74cf6a";
+      ctx.fillRect(0, grassTop, width, height - grassTop);
+      ctx.fillStyle = "#9be585";                         // a paler strip along its top edge
+      ctx.fillRect(0, grassTop, width, Math.max(4, unit * 0.012));
+
+      // Flowers and mushrooms in the grass.
+      for (const flower of scenery.flowers) {
+        const x = toScreen(flower.x, 0).x;
+        if (x < -unit * 0.1 || x > width + unit * 0.1) continue;
+        const y = groundY + (0.2 + 0.65 * flower.depth) * (height - groundY);
+        drawEmoji(flower.flower, x, y, unit * 0.055);
+      }
+    }
+
+    // The leaves of a banana tree: [which way it points, how long it is].
+    // Angles are in radians: 0 points right, and minus turns it up and round to the left.
+    const LEAVES = [[0.45, 0.2], [2.7, 0.2], [-0.2, 0.24], [-2.95, 0.24], [-0.75, 0.25], [-2.4, 0.25], [-1.3, 0.24], [-1.85, 0.24]];
+
+    function drawTree(tree) {
+      // A shaken tree wobbles fast, and the wobble dies away as tree.shake drops to 0.
+      const wobble = Math.sin(clock * 40) * tree.shake;
+      const bottom = toScreen(tree.x, 0);
+      const top = toScreen(tree.x + tree.lean + wobble * 0.02, TREE_HEIGHT);
+      if (top.x < -unit * 0.4 || top.x > width + unit * 0.4) return;   // off screen: skip it
+
+      drawShadow(tree.x, 0.3);
+
+      // Trunk: one thick, slightly bent line.
+      ctx.strokeStyle = "#a0683a";
+      ctx.lineWidth = unit * 0.055;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(bottom.x, bottom.y);
+      ctx.quadraticCurveTo(bottom.x, (bottom.y + top.y) / 2, top.x, top.y);
+      ctx.stroke();
+
+      // Leaves: long ovals fanned out from the top of the trunk. We move
+      // the pen's (0, 0) to the treetop and turn it, draw each leaf pointing
+      // "right", then put the pen back with restore().
+      for (let i = 0; i < LEAVES.length; i++) {
+        const length = LEAVES[i][1] * unit;
+        ctx.save();
+        ctx.translate(top.x, top.y);
+        ctx.rotate(LEAVES[i][0] + wobble * 0.15);
+        ctx.fillStyle = i % 2 === 0 ? "#2f9e4f" : "#3fb85f";   // two greens, taking turns
+        ctx.beginPath();
+        ctx.ellipse(length / 2, 0, length / 2, unit * 0.045, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // The bananas still on the tree.
+      for (let i = 0; i < tree.bananas; i++) {
+        const spot = bananaSpot(tree, i);
+        const at = toScreen(spot.x + wobble * 0.02, spot.y);
+        drawEmoji(FOOD, at.x, at.y, unit * 0.1, false, wobble * 0.3);
+      }
+    }
+
+    function drawGorilla() {
+      const party = phase === "party";
+      // At the party he jumps and rocks from side to side as he drums. Otherwise he just breathes.
+      const hop = party ? Math.abs(Math.sin(clock * 10)) * 0.05 : Math.sin(clock * 2) * 0.005;   // abs() turns a wave into bounces
+      const rock = party ? Math.sin(clock * 20) * 0.1 : 0;
+      const gulp = 1 + Math.sin((gorilla.chomp / 0.25) * Math.PI) * 0.1;     // swells for a moment as he swallows
+      const spot = toScreen(gorilla.x, GORILLA_SIZE * 0.46 + hop);
+
+      drawShadow(gorilla.x, GORILLA_SIZE);
+      drawEmoji(FRIEND, spot.x, spot.y, GORILLA_SIZE * unit * gulp, false, rock);
+
+      // His thought bubble: a white oval with one faint banana for each one
+      // he still wants, and a solid banana for each one he has eaten.
+      const columns = gorilla.wants > 4 ? Math.ceil(gorilla.wants / 2) : gorilla.wants;   // more than 4 go in two rows
+      const rows = Math.ceil(gorilla.wants / columns);
+      const slot = 0.09;                                                    // each banana gets a square this big
+      const boing = 1 + Math.sin((bubbleBoing / 0.3) * Math.PI) * 0.15;
+      const halfWide = (columns * slot / 2 + 0.065) * boing;
+      const halfTall = (rows * slot / 2 + 0.05) * boing;
+      const middle = toScreen(gorilla.x - 0.06, GORILLA_SIZE + 0.07 + rows * slot / 2 + 0.05);
+
+      ctx.fillStyle = "white";
+      dot(spot.x - unit * 0.1, groundY - unit * (GORILLA_SIZE + 0.005), unit * 0.014);   // two little circles lead up to it
+      dot(spot.x - unit * 0.085, groundY - unit * (GORILLA_SIZE + 0.04), unit * 0.022);
+      ctx.beginPath();
+      ctx.ellipse(middle.x, middle.y, halfWide * unit, halfTall * unit, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (party) {
+        drawEmoji("❤️", middle.x, middle.y, halfTall * unit * 1.3);
+        return;
+      }
+      for (let i = 0; i < gorilla.wants; i++) {
+        const column = i % columns;                       // % gives the remainder: 0, 1, 2, 0, 1, 2...
+        const row = Math.floor(i / columns);
+        const x = middle.x + (column - (columns - 1) / 2) * slot * unit;
+        const y = middle.y + (row - (rows - 1) / 2) * slot * unit;
+        ctx.globalAlpha = i < gorilla.fed ? 1 : 0.25;     // eaten ones are solid, wanted ones are faint
+        drawEmoji(FOOD, x, y, slot * unit * 0.85);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawHero() {
+      let hop = 0;
+      if (phase === "party") hop = Math.abs(Math.sin(clock * 9)) * 0.08;        // big happy jumps
+      else if (hero.running) hop = Math.abs(Math.sin(clock * 14)) * 0.03;       // little bounces as he runs
+      // Bumping a tree: a quick lunge toward it and back. hero.bump counts down from 0.2 to 0.
+      const lunge = Math.sin((hero.bump / 0.2) * Math.PI) * 0.05 * hero.facing;
+      const x = hero.x + lunge;
+
+      drawShadow(hero.x, HERO_SIZE);
+      const spot = toScreen(x, HERO_SIZE * 0.46 + hop);
+      // The emoji faces left, so it is flipped when he faces right. He leans forward a little when he runs.
+      drawEmoji(HERO, spot.x, spot.y, HERO_SIZE * unit, hero.facing > 0, hero.running ? hero.facing * 0.1 : 0);
+
+      // The bananas piled on his head. The pile sways, more at the top than at the bottom.
+      for (let i = 0; i < Math.min(hero.carried, 14); i++) {
+        const sway = Math.sin(clock * 3 + i * 0.6) * 0.004 * i;
+        const at = toScreen(x + sway, HERO_SIZE + 0.02 + hop + i * 0.035);
+        drawEmoji(FOOD, at.x, at.y, unit * 0.085, i % 2 === 0);
+      }
+    }
+
+    // The hint: a hand that points at the next useful thing. If that is on
+    // screen, the hand waits until nobody has touched the game for a while.
+    // If it is off screen, a hand at the edge shows the way straight away.
+    function drawHint() {
+      if (state !== "playing" || phase !== "gathering" || touring) return;
+      if (hero.targetX !== null) return;                 // he is already on his way somewhere
+      const thing = nextThing();
+      if (thing.kind === "gorilla" && gorilla.x - hero.x < 0.5) return;    // he is already with the gorilla
+      const at = toScreen(thing.x, thing.kind === "tree" ? 0.2 : -0.07);   // on a tree's trunk, or just below anything else
+      const size = Math.max(56, unit * 0.14);
+      const edge = Math.max(size, width * 0.08);
+      const wave = Math.sin(clock * 5) * size * 0.12;    // it bobs to catch the eye
+      let hand = "👆";
+      let x = at.x;
+      let y = Math.min(at.y, height - size * 0.8) + wave;   // min() keeps it from hanging off the bottom of the screen
+      if (at.x > width - edge) {                         // off to the right
+        hand = "👉";
+        x = width - edge + wave;
+        y = groundY - unit * 0.18;
+      } else if (at.x < edge) {                          // off to the left
+        hand = "👈";
+        x = edge + wave;
+        y = groundY - unit * 0.18;
+      } else if (idleTime < HINT_AFTER) {
+        return;                                          // it's on screen: give them time to find it themselves
+      }
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";       // a white circle behind it, so a yellow hand shows on any background
+      dot(x, y, size * 0.62);
+      drawEmoji(hand, x, y, size);
+    }
+
+    // Draw one emoji centered on a point, `size` pixels wide. To a canvas, an
+    // emoji is just text. iPhones, Windows and Android each draw emoji a
+    // different size (and a little higher or lower) for the same font size.
+    // So the first time we meet an emoji we measure it at 100px and remember
+    // the answer. After that we can pick the font size that makes it exactly
+    // `size` wide, and nudge it so that its middle really is at y.
+    //   flip: true draws it as a mirror image (facing the other way)
+    //   tilt: how far to turn it, in radians (0 or left out = upright)
+    const measured = {};              // what we have measured so far (like a Python dict)
+    function drawEmoji(emoji, x, y, size, flip, tilt) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "black";        // emoji keep their own colors; this only makes sure they're drawn solid
+      if (!measured[emoji]) {
+        ctx.font = "100px sans-serif";
+        const box = ctx.measureText(emoji);
+        measured[emoji] = {
+          width: box.width || 100,    // if measuring gives 0, fall back to 100
+          rise: (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2 || 0,
+        };
+      }
+      const zoom = size / measured[emoji].width;
+      ctx.font = 100 * zoom + "px sans-serif";
+      ctx.save();                     // remember how the pen is set up
+      ctx.translate(x, y);            // move the pen's (0, 0) to the middle of the emoji
+      if (tilt) ctx.rotate(tilt);
+      if (flip) ctx.scale(-1, 1);     // -1 across = mirror image
+      ctx.fillText(emoji, 0, measured[emoji].rise * zoom);
+      ctx.restore();                  // put the pen back to normal
+    }
+
+    // ====================================================================
+    // INPUT. "pointerdown" fires the instant a finger, a mouse or a pen
+    // touches. "pointermove" fires again and again as it slides, and
+    // "pointerup" when it lifts.
+    //
+    // `steer` remembers the one finger that is steering: its number (the
+    // browser gives every finger its own event.pointerId) and where it is on
+    // the screen. If a second finger comes down, it takes over the steering.
+    // ====================================================================
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state !== "playing") return;
+      idleTime = 0;
+      // The canvas fills the window, so clientX/clientY are canvas positions.
+      const spot = toWorld(event.clientX, event.clientY);
+
+      // Every press gets a soft sound and a little burst, so it always does
+      // something: white sparkles normally, confetti at the party.
+      const party = phase !== "gathering";
+      burst(spot.x, spot.y, party ? 8 : 4, party ? COLORS : ["#ffffff"]);
+      playSlide(350, 700, 0.07, 0);
+      if (party) return;              // at the party that is all a press does
+      if (touring) {
+        endTour();                    // a press during the tour of a new jungle skips the rest of it
+        return;
+      }
+
+      steer = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY };
+
+      // Ask the browser to keep sending this finger's events to the canvas,
+      // even if it slides over the pause button.
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Some browsers refuse. The game still works.
+      }
+
+      const thing = thingAt(spot);
+      if (thing !== null) {
+        goTo(thing);                  // a banana, a tree or the gorilla: run to it
+      } else {
+        hero.goal = null;             // anywhere else: just run to that spot
+        hero.targetX = spot.x;
+      }
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      if (steer === null || event.pointerId !== steer.id) return;   // not the steering finger (or a mouse just passing over)
+      idleTime = 0;
+      steer.x = event.clientX;
+      steer.y = event.clientY;
+      // A finger that pressed a tree and then slides well away has changed its mind: follow the finger.
+      const slid = Math.hypot(steer.x - steer.startX, steer.y - steer.startY);
+      if (slid > unit * 0.15) hero.goal = null;
+    });
+
+    // A finger lifted (or the browser took it away, which is "pointercancel").
+    // The monkey carries on to the last place it pointed at. These listen on
+    // the whole window so that we never miss one.
+    function liftFinger(event) {
+      if (steer !== null && event.pointerId === steer.id) steer = null;
+    }
+    window.addEventListener("pointerup", liftFinger);
+    window.addEventListener("pointercancel", liftFinger);
+
+    // Switched to another app or window: let go of everything.
+    window.addEventListener("blur", () => {
+      steer = null;
+      keys.left = false;
+      keys.right = false;
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") keys.left = true;
+      if (event.key === "ArrowRight") keys.right = true;
+      if (event.repeat) return;                              // holding a key down only counts once
+      if (event.key === "Escape") {
+        showStartScreen();
+      } else if (event.key === " " || event.key === "Enter") {
+        const onButton = event.target.closest && event.target.closest("button, a");
+        if (onButton) return;                                // a focused button or link handles the key itself
+        event.preventDefault();                              // stop Space from scrolling the page
+        if (state === "start") {
+          startGame();
+        } else if (touring) {
+          endTour();                                         // skip the tour of a new jungle
+        } else if (phase === "gathering") {
+          idleTime = 0;
+          steer = null;
+          goTo(nextThing());
+        } else {
+          burst(hero.x, 0.5, 8, COLORS);                     // at the party: confetti
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.key === "ArrowLeft") keys.left = false;
+      if (event.key === "ArrowRight") keys.right = false;
+    });
+
+    // Stop the right-click / long-press menu from appearing over the game.
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+    playButton.addEventListener("click", startGame);
+    pauseButton.addEventListener("click", showStartScreen);
+    window.addEventListener("resize", resize);
+
+    // ====================================================================
+    // SWITCHING SCREENS
+    // ====================================================================
+    function startGame() {
+      state = "playing";
+      startScreen.hidden = true;
+      pauseButton.hidden = false;
+      playButton.blur();              // let go of keyboard focus, so Space now goes to the game
+      idleTime = HINT_AFTER;          // show the pointing hand straight away (once any tour is over)
+
+      // Browsers only allow sound after a tap or key press, so the sound
+      // system is switched on here, not when the page loads.
+      try {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+        audio.resume();
+      } catch (error) {
+        audio = null;                 // no sound on this device; the game still works
+      }
+      playSlide(500, 1000, 0.25, 0);  // a little "here we go" sound
+      if (touring) gorillaAsks();     // the tour of a new jungle opens with the gorilla asking for bananas
+    }
+
+    function showStartScreen() {
+      state = "start";
+      startScreen.hidden = false;
+      pauseButton.hidden = true;
+      pauseButton.blur();
+      steer = null;                   // nobody is steering while the start screen is up
+      keys.left = false;
+      keys.right = false;
+    }
+
+    // ====================================================================
+    // START-UP. Runs once when the page loads.
+    // ====================================================================
+    document.getElementById("food").textContent = FOOD;   // the picture beside the count matches FOOD in SETTINGS
+    resize();
+    newJungle();
+    showCount(false);
+    requestAnimationFrame(frame);     // start the game loop
+  </script>
+</body>
+</html>
