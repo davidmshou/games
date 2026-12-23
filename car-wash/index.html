@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<!--
+  CAR WASH  (car-wash/index.html in the `games` repo)
+
+  What it is: A game for little kids. A muddy car rolls in with an animal at
+  the wheel. Rub the mud with a finger and it comes off in bubbles. When the
+  car is clean it sparkles, honks and drives away, and the next muddy car
+  rolls in. Some cars are ordinary; some are a banana, an apple or a slice of
+  watermelon. Nobody can lose and there is no timer.
+
+  Controls:
+    Touch / mouse: rub (drag) over the mud. Taps work too, just more slowly.
+                   Several fingers can scrub at once.
+    Keyboard:      Space or Enter starts the game, then scrubs the muddiest spot.
+                   Escape goes back to the start screen.
+    Buttons:       big green button = play
+                   small pause button (top right) = back to the start screen
+                   house (bottom left of the start screen) = back to all games
+
+  Ideas for what to add next:
+    - More silly cars: a carrot, a hot dog, a shoe, a rubber duck.
+      (A new car is one outline, one painting function, one line in KINDS
+      and its name in GARAGE.)
+    - A hose: after the mud, the car is covered in soap and you rinse it off.
+    - The driver cheers, or the car wobbles, while it is being scrubbed.
+    - A party every 5th car, like Balloon Pop's every 10th pop.
+    - An engine "vroom" as it drives away; a honk when you tap a clean car.
+    - A mute button for parents.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7fdbe8">
+  <!-- Full screen on phones: when this page is added to the Home Screen, these
+       lines make it open like an app, with no address bar or browser buttons. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">   <!-- use the whole screen, even behind the clock -->
+  <meta name="apple-mobile-web-app-title" content="Car Wash">                       <!-- the name under the icon -->
+  <title>Car Wash</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>">
+  <!-- The picture for this page's Home Screen button on iPhones and iPads (icon.png, in this folder). -->
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    /* Lets us hide things from JavaScript with  element.hidden = true  */
+    [hidden] { display: none !important; }
+
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+
+    body {
+      /* The car wash wall. Backgrounds are listed top layer first: thin white
+         lines going across, thin white lines going down (together they look
+         like tiles), and a blue-green fade behind them. */
+      background:
+        linear-gradient(rgba(255, 255, 255, 0.4) 3px, transparent 3px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.4) 3px, transparent 3px),
+        linear-gradient(#7fdbe8, #c9f3f7);
+      background-size: 64px 64px, 64px 64px, 100% 100%;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      /* The next lines stop the browser from scrolling, zooming, selecting
+         text or showing pop-up menus while small fingers are rubbing. */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* The canvas is the drawing surface. It covers the whole window. */
+    canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* "🚗 12" in the top left corner */
+    #counter {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));      /* env(...) keeps clear of the notch on phones */
+      left: max(16px, env(safe-area-inset-left));
+      font-size: clamp(1.6rem, 6vmin, 2.6rem);       /* vmin = 1% of the screen's shorter side */
+      font-weight: 800;
+      color: #2b2d42;
+      pointer-events: none;                          /* touches pass through to the game underneath */
+    }
+    #count { display: inline-block; }
+
+    #pauseButton {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.65);
+      cursor: pointer;
+    }
+    #pauseButton svg { width: 100%; height: 100%; fill: #2b2d42; }
+
+    /* The start screen sits on top of the canvas, see-through so the muddy car shows behind it. */
+    #startScreen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.35);
+    }
+
+    #playButton {
+      width: min(50vmin, 260px);
+      height: min(50vmin, 260px);
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: #34c759;
+      box-shadow: 0 10px 0 #1f9a40;
+      cursor: pointer;
+      animation: pulse 0.9s ease-in-out infinite alternate;   /* gently grows and shrinks: "tap me!" */
+    }
+    #playButton svg { width: 100%; height: 100%; fill: white; }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.08); }
+    }
+
+    #homeButton {
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.8);
+      font-size: 34px;
+      text-decoration: none;
+    }
+
+    button:focus-visible, a:focus-visible { outline: 5px solid #2b2d42; outline-offset: 4px; }
+  </style>
+</head>
+
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="counter">🚗 <span id="count">0</span></div>
+
+  <button id="pauseButton" aria-label="Pause" hidden>
+    <svg viewBox="0 0 100 100"><rect x="30" y="28" width="14" height="44" rx="4"/><rect x="56" y="28" width="14" height="44" rx="4"/></svg>
+  </button>
+
+  <div id="startScreen">
+    <button id="playButton" aria-label="Play">
+      <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+    </button>
+    <a id="homeButton" href="../index.html" aria-label="Back to all games">🏠</a>
+  </div>
+
+  <script>
+    // ====================================================================
+    // SETTINGS. Safe things to play with: change one, save, refresh.
+    // ====================================================================
+    const GARAGE = ["classic", "classic", "banana", "apple", "melon"];   // which cars turn up. List one twice and it comes twice as often.
+    const DRIVERS = ["🐵", "🐲", "🐶", "🐱", "🐸", "🐼", "🦁", "🐷", "🐰", "🐻", "🐨", "🐯"];   // who might be at the wheel
+    const COLORS = ["#ff5d5d", "#ff9f1c", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];             // paint colors for the classic car
+    const MUD_SPOTS = 14;         // splats of mud on each car
+    const RUBS_TO_CLEAN = 3;      // about how many rubs across a splat it takes to wipe it off
+    const TAP_CLEANS = 0.35;      // how much of a splat one tap wipes off (1 = all of it)
+    const ALMOST_CLEAN = 0.08;    // when this little mud is left (0.08 = 8%), the rest washes off by itself
+    const DRIVE_SPEED = 0.9;      // how fast cars drive in and out, in "screens per second"
+    const SHINE_SECONDS = 1.2;    // how long a clean car sparkles before it drives away
+    const HINT_AFTER = 4;         // seconds without a touch before the "rub here" hand shows up
+    const MAX_BUBBLES = 150;      // the most soap bubbles on screen at once
+    const MUD = "#7a4a21";        // the color of mud
+
+    // The name our count is saved under. All of your games share one storage
+    // area on github.io, so each key starts with the game's name to avoid mix-ups.
+    const SAVE_KEY = "games.car-wash.washed";
+
+    // ====================================================================
+    // PAGE ELEMENTS. Grab the HTML pieces we need to talk to.
+    // ====================================================================
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");          // ctx is the "pen" we draw with
+    const startScreen = document.getElementById("startScreen");
+    const playButton = document.getElementById("playButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const countLabel = document.getElementById("count");
+
+    // ====================================================================
+    // STATE. Everything the game remembers while it runs.
+    // ====================================================================
+    let state = "start";         // "start" = start screen is showing, "playing" = rubbing washes the car
+    let car = null;              // the car being washed (an object, like a Python dict). newCar() makes it.
+    let bubbles = [];            // every soap bubble in the air (a list, like a Python list)
+    let fingers = new Map();     // every finger (or mouse) pressed down right now. See INPUT.
+    let shineTime = 0;           // seconds a clean car has left to sparkle (0 = not sparkling)
+    let idleTime = 0;            // seconds since anyone last touched the game
+    let soundWait = 0;           // seconds until the next scrubbing sound is allowed, so they can't pile up
+    let clock = 0;               // seconds the game has been running; used for twinkles and wiggles
+    let washed = loadWashed();   // how many cars have been washed on this device, ever
+    let width = 0;               // screen size in pixels, set by resize()
+    let height = 0;
+    let audio = null;            // the sound system; created on the first tap
+    let lastTime = 0;            // when the previous frame was drawn
+
+    // ====================================================================
+    // SAVING. localStorage keeps small bits of text on this device.
+    // It can be blocked (private browsing, for example), so every use is
+    // wrapped in try/catch: if it fails, the game carries on without saving.
+    // ====================================================================
+    function loadWashed() {
+      try {
+        const saved = Number(localStorage.getItem(SAVE_KEY));
+        // Only trust a sensible number. Anything else (nothing saved yet, or junk) counts as 0.
+        return Number.isFinite(saved) && saved > 0 ? Math.floor(saved) : 0;
+      } catch (error) {
+        return 0;
+      }
+    }
+
+    function saveWashed() {
+      try {
+        localStorage.setItem(SAVE_KEY, washed);
+      } catch (error) {
+        // Not saved. That's fine, the game still works.
+      }
+    }
+
+    // ====================================================================
+    // SCREEN SIZE. Runs at the start and whenever the window changes
+    // (including when a phone or iPad is rotated).
+    // ====================================================================
+    function resize() {
+      // Phones pack 2 or 3 real pixels into each "CSS pixel". We make the
+      // canvas that much bigger inside so drawings stay sharp, then scale
+      // the pen so the rest of the code can ignore the difference.
+      const sharpness = window.devicePixelRatio || 1;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * sharpness);
+      canvas.height = Math.round(height * sharpness);
+      ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+    }
+
+    // ====================================================================
+    // THE CARS. Every car is drawn in "car units": the middle of the car
+    // is (0, 0), the car is 1 unit long (x goes from -0.5 at the back to
+    // 0.5 at the front), up is minus y, and the wheels touch the ground at
+    // y = 0.3. drawCar() moves and zooms the pen so that these units land
+    // in the right place on any screen.
+    //
+    // Each kind of car has two functions. One builds its OUTLINE (a Path2D,
+    // which is a shape you can keep and use again). The other PAINTS it.
+    // The outline is used twice: to fill in the body, and to make sure
+    // every splat of mud lands on the car and not beside it.
+    // ====================================================================
+
+    // A filled circle. Used all over the place.
+    function dot(x, y, r) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);    // arc all the way round = a circle
+      ctx.fill();
+    }
+
+    // ---- Classic car ----
+    function classicShape() {
+      const p = new Path2D();
+      p.moveTo(-0.48, 0.12);                              // start at the back bumper and go clockwise
+      p.lineTo(-0.48, 0.02);
+      p.quadraticCurveTo(-0.48, -0.04, -0.42, -0.04);     // a rounded corner (the first two numbers are the corner it bends around)
+      p.lineTo(-0.3, -0.04);                              // trunk
+      p.quadraticCurveTo(-0.28, -0.36, -0.18, -0.36);     // up the back of the cabin
+      p.lineTo(0.06, -0.36);                              // roof
+      p.quadraticCurveTo(0.2, -0.34, 0.28, -0.04);        // down the windshield
+      p.lineTo(0.42, -0.04);                              // hood
+      p.quadraticCurveTo(0.48, -0.04, 0.48, 0.03);
+      p.lineTo(0.48, 0.12);                               // front bumper
+      p.quadraticCurveTo(0.48, 0.2, 0.42, 0.2);
+      p.lineTo(-0.42, 0.2);                               // underneath
+      p.quadraticCurveTo(-0.48, 0.2, -0.48, 0.12);
+      return p;
+    }
+
+    function paintClassic(shape) {
+      ctx.fillStyle = car.color;
+      ctx.fill(shape);
+
+      ctx.fillStyle = "#e3f6ff";                          // the window
+      ctx.beginPath();
+      ctx.moveTo(-0.25, -0.06);
+      ctx.quadraticCurveTo(-0.24, -0.31, -0.17, -0.31);
+      ctx.lineTo(0.05, -0.31);
+      ctx.quadraticCurveTo(0.15, -0.3, 0.21, -0.06);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#ffe066";                          // headlight
+      dot(0.45, 0.03, 0.03);
+      ctx.fillStyle = "#c81e1e";                          // tail light
+      dot(-0.462, 0.03, 0.02);
+    }
+
+    // ---- Banana car ----
+    function bananaShape() {
+      const p = new Path2D();
+      p.moveTo(-0.5, -0.2);                               // the back tip
+      p.quadraticCurveTo(0, 0.55, 0.5, -0.2);             // sag down along the bottom to the front tip
+      p.quadraticCurveTo(0, 0.05, -0.5, -0.2);            // and come back along the top
+      return p;
+    }
+
+    function paintBanana(shape) {
+      ctx.fillStyle = "#ffd23f";
+      ctx.fill(shape);
+
+      ctx.strokeStyle = "#e0a800";                        // a darker line along its length
+      ctx.lineWidth = 0.012;                              // line widths are in car units too
+      ctx.beginPath();
+      ctx.moveTo(-0.43, -0.13);
+      ctx.quadraticCurveTo(0, 0.34, 0.43, -0.13);
+      ctx.stroke();
+
+      ctx.fillStyle = "#6b4423";                          // the brown ends
+      dot(-0.49, -0.19, 0.03);
+      dot(0.49, -0.19, 0.03);
+    }
+
+    // ---- Apple car ----
+    function appleShape() {
+      const p = new Path2D();
+      p.arc(-0.11, -0.1, 0.25, 0, Math.PI * 2);           // two circles that overlap make
+      p.moveTo(0.36, -0.1);                               //   an apple, with a dip at the
+      p.arc(0.11, -0.1, 0.25, 0, Math.PI * 2);            //   top and the bottom
+      return p;
+    }
+
+    function paintApple(shape) {
+      ctx.fillStyle = "#ff5d5d";
+      ctx.fill(shape);
+
+      ctx.strokeStyle = "#6b4423";                        // stem
+      ctx.lineWidth = 0.03;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -0.31);
+      ctx.lineTo(0.03, -0.44);
+      ctx.stroke();
+
+      ctx.fillStyle = "#4cd964";                          // leaf (a tilted oval)
+      ctx.beginPath();
+      ctx.ellipse(0.11, -0.42, 0.08, 0.035, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";        // shine
+      ctx.beginPath();
+      ctx.ellipse(-0.22, -0.22, 0.03, 0.06, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#e3f6ff";                          // a round window
+      dot(0, -0.12, 0.16);
+    }
+
+    // ---- Watermelon car ----
+    function melonShape() {
+      const p = new Path2D();
+      p.arc(0, -0.16, 0.42, 0, Math.PI);                  // the bottom half of a circle...
+      p.closePath();                                      // ...closed with a straight line across the top
+      return p;
+    }
+
+    function paintMelon(shape) {
+      ctx.fillStyle = "#2e9e4f";                          // dark green skin
+      ctx.fill(shape);
+
+      ctx.fillStyle = "#d8f5c0";                          // pale rind, a little smaller
+      ctx.beginPath();
+      ctx.arc(0, -0.16, 0.385, 0, Math.PI);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff5d6c";                          // red inside, smaller again
+      ctx.beginPath();
+      ctx.arc(0, -0.16, 0.35, 0, Math.PI);
+      ctx.fill();
+
+      ctx.fillStyle = "#2b2d42";                          // seeds: a list of [x, y] pairs
+      for (const seed of [[-0.21, -0.07], [-0.1, 0.05], [0, -0.06], [0.1, 0.06], [0.21, -0.07]]) {
+        ctx.beginPath();
+        ctx.ellipse(seed[0], seed[1], 0.012, 0.022, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // One wheel. `turn` is how far it has rolled (an angle), so the two bolts
+    // on the tire go round as the car drives.
+    function drawWheel(x, turn) {
+      ctx.fillStyle = "#2b2d42";
+      dot(x, 0.2, 0.1);                                                        // tire
+      ctx.fillStyle = "#c3ced8";
+      dot(x, 0.2, 0.045);                                                      // hub
+      dot(x + Math.cos(turn) * 0.072, 0.2 + Math.sin(turn) * 0.072, 0.014);    // two bolts,
+      dot(x - Math.cos(turn) * 0.072, 0.2 - Math.sin(turn) * 0.072, 0.014);    // opposite each other
+    }
+
+    // The table of car kinds (like a Python dict of dicts).
+    //   shape:    the outline, built once by the function above
+    //   paint:    the function that paints it. A function can sit in a table like any other value.
+    //   wheels:   how far each wheel is from the middle
+    //   seatX, seatY, seatSize: where the driver's head goes and how big it is
+    //   openTop:  true = the driver sits in the open and the body hides their chin
+    //             false = the driver looks out of a window
+    const KINDS = {
+      classic: { shape: classicShape(), paint: paintClassic, wheels: 0.27, seatX: -0.03, seatY: -0.18, seatSize: 0.25, openTop: false },
+      banana:  { shape: bananaShape(),  paint: paintBanana,  wheels: 0.17, seatX: 0,     seatY: -0.16, seatSize: 0.32, openTop: true },
+      apple:   { shape: appleShape(),   paint: paintApple,   wheels: 0.17, seatX: 0,     seatY: -0.12, seatSize: 0.27, openTop: false },
+      melon:   { shape: melonShape(),   paint: paintMelon,   wheels: 0.2,  seatX: 0,     seatY: -0.23, seatSize: 0.32, openTop: true },
+    };
+
+    // ====================================================================
+    // WASHING. Making a muddy car, working out where things are on the
+    // screen, and scrubbing.
+    // ====================================================================
+    function pick(list) {
+      return list[Math.floor(Math.random() * list.length)];   // like Python's random.choice
+    }
+
+    // Bring on the next muddy car. It starts just off the left-hand edge.
+    function newCar() {
+      const last = car;                                  // the car that just left (null the very first time)
+      let kind = pick(GARAGE);
+      let driver = pick(DRIVERS) || "🐵";
+      // Try a few times not to get the same car, or the same driver, twice in a row.
+      for (let tries = 0; tries < 10 && last && kind === last.kind; tries++) kind = pick(GARAGE);
+      for (let tries = 0; tries < 10 && last && driver === last.driver; tries++) driver = pick(DRIVERS) || "🐵";
+      if (!KINDS[kind]) kind = "classic";                // a typo in GARAGE just gives a classic car
+
+      car = {
+        kind: kind,
+        driver: driver,
+        color: pick(COLORS),   // only the classic car uses this
+        x: 0,                  // across the screen as a fraction: 0 = left edge, 0.5 = middle, 1 = right edge
+        phase: "arriving",     // "arriving", then "dirty", then "shining", then "leaving", then a new car
+        mud: [],               // its splats of mud
+      };
+      car.x = -(placeCar().size * 0.7) / Math.max(1, width);   // just past the left-hand edge (max() avoids dividing by 0)
+
+      // Each splat remembers where it is ON THE CAR (in car units), so it
+      // rides along as the car drives, and it works at any screen size.
+      for (let i = 0; i < MUD_SPOTS; i++) {
+        const spot = randomSpotOn(KINDS[kind].shape);
+        car.mud.push({
+          dx: spot.x,
+          dy: spot.y,
+          size: 0.04 + Math.random() * 0.03,             // its radius, in car units
+          turn: Math.random() * 6,                       // which way its bumps point
+          dirt: 1,                                       // 1 = thick mud, 0 = gone
+        });
+      }
+    }
+
+    // Pick a random spot on a car's body, in car units.
+    function randomSpotOn(shape) {
+      // isPointInPath answers "is this point inside that outline?" It works
+      // in the pen's own pixels, so we zoom the pen to 100 pixels per car
+      // unit while we ask. save() and restore() put the pen back afterwards.
+      ctx.save();
+      ctx.setTransform(100, 0, 0, 100, 0, 0);
+      let spot = { x: 0, y: 0 };                         // only used if 60 tries all miss (they won't)
+      for (let tries = 0; tries < 60; tries++) {
+        const x = Math.random() - 0.5;                   // anywhere along the car
+        const y = Math.random() * 0.8 - 0.5;             // anywhere from its roof to its wheels
+        if (ctx.isPointInPath(shape, x * 100, y * 100)) {
+          spot = { x: x, y: y };
+          break;
+        }
+      }
+      ctx.restore();
+      return spot;
+    }
+
+    // Where the car is on the screen, in pixels. Drawing and scrubbing both
+    // use this, so they always agree.
+    function placeCar() {
+      const size = Math.min(width * 0.86, height * 0.62);  // how long the car is: as big as fits
+      return {
+        size: size,
+        x: car.x * width,
+        y: height * 0.58,
+        sponge: Math.max(30, size * 0.13),                 // how far a fingertip's scrubbing reaches
+      };
+    }
+
+    // Where one splat of mud is on the screen, in pixels.
+    function placeMud(spot) {
+      const c = placeCar();
+      return {
+        x: c.x + spot.dx * c.size,
+        y: c.y + spot.dy * c.size,
+        r: spot.size * c.size * (0.5 + 0.5 * spot.dirt),   // it shrinks as it is scrubbed
+      };
+    }
+
+    // How muddy the car still is: 1 = as muddy as when it arrived, 0 = spotless.
+    function mudLeft() {
+      if (MUD_SPOTS <= 0) return 0;
+      let total = 0;
+      for (const spot of car.mud) total += spot.dirt;
+      return total / MUD_SPOTS;
+    }
+
+    // Scrub at one point on the screen. `amount` is how much to take off each
+    // splat the sponge reaches: 1 = all of it, 0.35 = about a third.
+    // Gives back true if it reached any mud, false if it missed.
+    function scrub(x, y, amount) {
+      const sponge = placeCar().sponge;
+      let onMud = false;
+      for (const spot of car.mud) {
+        const m = placeMud(spot);
+        if (Math.hypot(x - m.x, y - m.y) < m.r + sponge) {
+          spot.dirt -= amount;
+          onMud = true;
+        }
+      }
+      // Keep only the splats that still have some mud in them.
+      // filter() is like a Python list comprehension: [s for s in mud if s.dirt > 0]
+      car.mud = car.mud.filter((spot) => spot.dirt > 0);
+      return onMud;
+    }
+
+    // For the keyboard: scrub wherever the mud is thickest.
+    function scrubMuddiestSpot() {
+      const c = placeCar();
+      let x = c.x;                                       // no mud left? Then just make bubbles on the car.
+      let y = c.y;
+      let worst = null;
+      for (const spot of car.mud) {
+        if (worst === null || spot.dirt > worst.dirt) worst = spot;
+      }
+      if (worst !== null) {
+        const m = placeMud(worst);
+        x = m.x;
+        y = m.y;
+      }
+      const onMud = scrub(x, y, 0.5);                    // each press takes off half a splat (and half of its neighbors)
+      addBubbles(x, y, 6);
+      scrubSound(onMud);
+    }
+
+    // The car is clean! Sparkle, play a tune and count it.
+    function finishWash() {
+      const c = placeCar();
+      for (const spot of car.mud) {                      // the last bits of mud rinse off in a puff of bubbles
+        const m = placeMud(spot);
+        addBubbles(m.x, m.y, 4);
+      }
+      car.mud = [];
+      for (let i = 0; i < 24; i++) {                     // and bubbles all over the car
+        addBubbles(c.x + (Math.random() - 0.5) * c.size * 0.9, c.y + (Math.random() - 0.6) * c.size * 0.5, 1);
+      }
+      car.phase = "shining";
+      shineTime = SHINE_SECONDS;                         // update() counts this down, then the car leaves
+      playTune([1047, 1319, 1568, 2093]);                // four rising notes: "ta-da!"
+      washed += 1;
+      saveWashed();
+      showCount(true);
+    }
+
+    // ====================================================================
+    // BUBBLES. They only live for about a second, so plain pixels are fine.
+    // ====================================================================
+    function addBubbles(x, y, howMany) {
+      const big = placeCar().size;                       // bubbles are sized to match the car
+      for (let i = 0; i < howMany; i++) {
+        if (bubbles.length >= MAX_BUBBLES) bubbles.shift();   // too many: drop the oldest one
+        bubbles.push({
+          x: x + (Math.random() - 0.5) * big * 0.1,
+          y: y + (Math.random() - 0.5) * big * 0.1,
+          vx: (Math.random() - 0.5) * big * 0.2,         // v = velocity: how fast it drifts sideways...
+          vy: -big * (0.1 + Math.random() * 0.25),       // ...and upward (minus is up)
+          size: big * (0.015 + Math.random() * 0.045),
+          life: 1,                                       // counts down to 0, then the bubble is removed
+        });
+      }
+    }
+
+    function showCount(bump) {
+      countLabel.textContent = washed;
+      // A quick "boing" on the number each time it goes up.
+      if (bump && countLabel.animate) {
+        countLabel.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], 200);
+      }
+    }
+
+    // ====================================================================
+    // SOUND. Made from scratch with the Web Audio API: no sound files.
+    // An oscillator makes a tone; a gain node is its volume knob.
+    // ====================================================================
+
+    // A short tone that slides from one pitch to another. Sliding up from a
+    // high pitch is a squeak; sliding up from a low one is a bubbly "bloop".
+    function playSlide(fromPitch, toPitch, loudness) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();   // phones put sound to sleep when you switch apps
+      const now = audio.currentTime;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "sine";
+      tone.frequency.setValueAtTime(fromPitch, now);
+      tone.frequency.exponentialRampToValueAtTime(toPitch, now + 0.08);
+      volume.gain.setValueAtTime(loudness, now);
+      volume.gain.exponentialRampToValueAtTime(0.001, now + 0.1);    // fade out quickly
+      tone.connect(volume);
+      volume.connect(audio.destination);               // destination = the speakers
+      tone.start(now);
+      tone.stop(now + 0.11);
+    }
+
+    // The sound of one rub: a squeak on mud, a soft bloop anywhere else.
+    function scrubSound(onMud) {
+      if (soundWait > 0) return;                       // one just played; skip this one
+      soundWait = 0.08;
+      if (onMud) {
+        const pitch = 900 + Math.random() * 500;       // a random pitch, so squeaks don't all sound the same
+        playSlide(pitch, pitch * 1.5, 0.12);
+      } else {
+        playSlide(350, 700, 0.07);
+      }
+    }
+
+    // A steady "ding" that starts `delay` seconds from now. The sound system
+    // has its own clock, so notes can be lined up ahead of time.
+    function playNote(pitch, delay) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "sine";                               // a pure, bell-like tone
+      tone.frequency.setValueAtTime(pitch, start);
+      volume.gain.setValueAtTime(0.2, start);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.3);   // ring out for 0.3 seconds
+      tone.connect(volume);
+      volume.connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.32);
+    }
+
+    // Play a list of notes one after another, 0.12 seconds apart.
+    function playTune(pitches) {
+      for (let i = 0; i < pitches.length; i++) {
+        playNote(pitches[i], i * 0.12);
+      }
+    }
+
+    // One short, flat "beep" that starts `delay` seconds from now.
+    function playBeep(pitch, delay) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "triangle";                           // a bit buzzier than a sine, more like a horn
+      tone.frequency.setValueAtTime(pitch, start);
+      volume.gain.setValueAtTime(0.001, start);
+      volume.gain.linearRampToValueAtTime(0.18, start + 0.01);         // snap on...
+      volume.gain.setValueAtTime(0.18, start + 0.11);                  // ...hold...
+      volume.gain.linearRampToValueAtTime(0.001, start + 0.14);        // ...snap off
+      tone.connect(volume);
+      volume.connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.15);
+    }
+
+    // "Beep beep!" Two pitches at once sound like a car horn; we play the pair twice.
+    function playHonk() {
+      for (const delay of [0, 0.2]) {
+        playBeep(440, delay);
+        playBeep(554, delay);
+      }
+    }
+
+    // ====================================================================
+    // THE GAME LOOP. The browser calls frame() just before every screen
+    // refresh. Each time, we update the world a tiny bit, then redraw all of it.
+    // ====================================================================
+    function frame(now) {
+      // dt = seconds since the last frame. Multiplying every movement by dt
+      // makes the game run at the same speed on a 60Hz iPad and a 480Hz monitor.
+      // The cap (0.05) stops a huge jump after the tab has been in the background.
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(frame);   // "call me again for the next frame"
+    }
+
+    // Move everything forward by dt seconds.
+    function update(dt) {
+      clock += dt;
+      idleTime += dt;
+      soundWait = Math.max(0, soundWait - dt);
+
+      // The car does something different in each phase. When a phase is
+      // over, it switches itself to the next one.
+      if (car.phase === "arriving") {
+        car.x += DRIVE_SPEED * dt;                  // drive in from the left
+        if (car.x >= 0.5) {                         // reached the middle: park
+          car.x = 0.5;
+          car.phase = "dirty";
+        }
+      } else if (car.phase === "dirty") {
+        if (mudLeft() <= ALMOST_CLEAN) finishWash();   // finishWash() switches the phase to "shining"
+      } else if (car.phase === "shining") {
+        shineTime = Math.max(0, shineTime - dt);    // count down, but never below 0
+        if (shineTime === 0) {
+          car.phase = "leaving";
+          playHonk();
+        }
+      } else if (car.phase === "leaving") {
+        car.x += DRIVE_SPEED * dt;                  // drive out to the right
+        const c = placeCar();
+        if (c.x > width + c.size * 0.7) newCar();   // gone: bring on the next one
+      }
+
+      for (const b of bubbles) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt * 1.1;           // pops after about 0.9 seconds
+      }
+      bubbles = bubbles.filter((b) => b.life > 0);
+    }
+
+    // Where the sparkles go around a clean car: [x, y] pairs in car units.
+    const TWINKLES = [[-0.52, -0.2], [0.5, -0.32], [0.56, 0.08], [-0.56, 0.1], [-0.3, -0.5], [0.25, -0.54]];
+
+    // Wipe the canvas and draw everything again from scratch.
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+      const c = placeCar();
+
+      // The floor: a gray band across the bottom, with a paler strip along its top edge.
+      const floorTop = c.y + c.size * 0.22;
+      ctx.fillStyle = "#9aa9b7";
+      ctx.fillRect(0, floorTop, width, height - floorTop);
+      ctx.fillStyle = "#c3ced8";
+      ctx.fillRect(0, floorTop, width, 6);
+
+      drawCar();
+      for (const spot of car.mud) drawMud(spot);
+
+      // A clean car gets sparkles that twinkle (grow and shrink) around it.
+      if (car.phase === "shining") {
+        for (let i = 0; i < TWINKLES.length; i++) {
+          const twinkle = 0.6 + 0.4 * Math.sin(clock * 12 + i * 2);   // sin() swings smoothly between -1 and 1
+          drawEmoji("✨", c.x + TWINKLES[i][0] * c.size, c.y + TWINKLES[i][1] * c.size, c.size * 0.2 * twinkle);
+        }
+      }
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.lineWidth = 2;
+      for (const b of bubbles) {
+        ctx.globalAlpha = Math.min(1, b.life * 2);     // see-through for the last half of its life
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // A sponge under every finger that is down.
+      for (const finger of fingers.values()) {
+        drawEmoji("🧽", finger.x, finger.y, c.sponge * 2.5);
+      }
+
+      // The hint: if nobody has touched a muddy car for a while, a hand
+      // slides back and forth over it to show what to do. (The white circle
+      // behind it keeps a yellow hand visible on a yellow car.)
+      if (state === "playing" && car.phase === "dirty" && idleTime >= HINT_AFTER) {
+        const handX = c.x + Math.sin(clock * 3) * c.size * 0.25;
+        const handY = c.y + c.size * 0.02;
+        const handSize = c.size * 0.3;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        dot(handX, handY, handSize * 0.62);
+        drawEmoji("👆", handX, handY, handSize);
+      }
+    }
+
+    function drawCar() {
+      const c = placeCar();
+      const kind = KINDS[car.kind];
+
+      // A clean car does happy little hops. abs() flips the bottom half of
+      // the sin() wave upward, which makes a bounce.
+      const hop = car.phase === "shining" ? Math.abs(Math.sin(clock * 9)) * c.size * 0.04 : 0;
+
+      // Its shadow on the floor (which stays put while the car hops)
+      ctx.fillStyle = "rgba(0, 0, 0, 0.15)";
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + c.size * 0.3, c.size * 0.45, c.size * 0.035, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // The driver is an emoji, drawn at normal zoom so it stays sharp.
+      const seatX = c.x + kind.seatX * c.size;
+      const seatY = c.y + kind.seatY * c.size - hop;
+      const seatSize = kind.seatSize * c.size;
+
+      // In an open-top car the driver is drawn FIRST, so the body covers their chin.
+      if (kind.openTop) drawEmoji(car.driver, seatX, seatY, seatSize);
+
+      // Now the car itself, in car units.
+      ctx.save();                                    // remember how the pen is set up
+      ctx.translate(c.x, c.y - hop);                 // move the pen's (0, 0) to the middle of the car
+      ctx.scale(c.size, c.size);                     // zoom, so 1 unit = one car length
+      kind.paint(kind.shape);
+      const turn = (car.x * width) / (c.size * 0.1); // distance driven ÷ wheel radius = how far the wheels have turned
+      drawWheel(-kind.wheels, turn);
+      drawWheel(kind.wheels, turn);
+      ctx.restore();                                 // put the pen back to normal
+
+      // In a car with a window the driver is drawn LAST, looking out through it.
+      if (!kind.openTop) drawEmoji(car.driver, seatX, seatY, seatSize);
+    }
+
+    function drawMud(spot) {
+      const m = placeMud(spot);
+      // A splat is a big circle with three smaller bumps stuck to its edge.
+      // They are all put in ONE path and filled once, so that where they
+      // overlap doesn't come out darker when the mud is see-through.
+      ctx.globalAlpha = 0.5 + 0.5 * spot.dirt;       // it fades as it is scrubbed
+      ctx.fillStyle = MUD;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      for (const bump of [[0, 0.6], [1.7, 0.42], [3.9, 0.3]]) {   // [which way it points, how big it is]
+        const angle = spot.turn + bump[0];
+        const x = m.x + Math.cos(angle) * m.r;
+        const y = m.y + Math.sin(angle) * m.r;
+        ctx.moveTo(x + m.r * bump[1], y);            // jump to the bump without drawing a line to it
+        ctx.arc(x, y, m.r * bump[1], 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Draw one emoji centered on a point, `size` pixels wide. To a canvas, an
+    // emoji is just text. iPhones, Windows and Android each draw emoji a
+    // different size (and a little higher or lower) for the same font size,
+    // and here the driver has to fit a window. So we measure the emoji at
+    // 100px first, then choose the font size that makes it exactly `size`
+    // wide, and nudge it so that its middle really is at y.
+    function drawEmoji(emoji, x, y, size) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "black";        // emoji keep their own colors; this only makes sure they're drawn solid
+      ctx.font = "100px sans-serif";
+      const box = ctx.measureText(emoji);                  // how big it comes out at 100px
+      const zoom = size / (box.width || 100);              // "a || b" means: use a, but if a is 0 or missing, use b
+      const nudge = ((box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2) * zoom || 0;
+      ctx.font = 100 * zoom + "px sans-serif";
+      ctx.fillText(emoji, x, y + nudge);
+    }
+
+    // ====================================================================
+    // INPUT. "pointerdown" fires the instant a finger, a mouse or a pen
+    // touches. "pointermove" fires again and again as it slides, and
+    // "pointerup" when it lifts.
+    //
+    // The browser gives every finger its own number (event.pointerId).
+    // `fingers` is a Map (like a Python dict) from that number to where the
+    // finger was last seen. That is how two kids can scrub at once without
+    // their strokes getting mixed up.
+    // ====================================================================
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state !== "playing") return;
+      idleTime = 0;
+      fingers.set(event.pointerId, { x: event.clientX, y: event.clientY, sinceSound: 0 });
+
+      // Ask the browser to keep sending this finger's events to the canvas,
+      // even if it slides over the pause button.
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Some browsers refuse. The game still works.
+      }
+
+      // A tap wipes off a chunk of mud straight away, so tapping works too.
+      // The canvas fills the window, so clientX/clientY are canvas positions.
+      const onMud = scrub(event.clientX, event.clientY, TAP_CLEANS);
+      addBubbles(event.clientX, event.clientY, 5);
+      scrubSound(onMud);
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      const finger = fingers.get(event.pointerId);
+      if (!finger) return;              // not pressed down (a mouse just passing over, for example)
+      idleTime = 0;
+
+      // How far has this finger slid since we last saw it?
+      const dx = event.clientX - finger.x;
+      const dy = event.clientY - finger.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance === 0) return;
+
+      // A fast swipe can jump a long way between two events, far enough to
+      // hop right over a splat. So we walk along the stroke in short steps
+      // and scrub at each one.
+      const c = placeCar();
+      const steps = Math.ceil(distance / c.sponge);
+      const stepLength = distance / steps;
+      // The further you rub, the more comes off. 0.4 car lengths is about how
+      // far a finger travels while crossing one splat, so that counts as one rub.
+      const amount = stepLength / (c.size * 0.4) / RUBS_TO_CLEAN;
+      let onMud = false;
+      for (let i = 1; i <= steps; i++) {
+        const x = finger.x + (dx * i) / steps;
+        const y = finger.y + (dy * i) / steps;
+        if (scrub(x, y, amount)) onMud = true;
+        if (Math.random() < stepLength / (c.size * 0.06)) addBubbles(x, y, 1);   // a trail of bubbles, not a solid wall
+      }
+
+      finger.x = event.clientX;
+      finger.y = event.clientY;
+
+      // A sound every so often along the stroke, not on every tiny movement.
+      finger.sinceSound += distance;
+      if (finger.sinceSound > c.size * 0.3) {
+        finger.sinceSound = 0;
+        scrubSound(onMud);
+      }
+    });
+
+    // A finger lifted (or the browser took it away, which is "pointercancel"):
+    // forget it. These listen on the whole window so that we never miss one.
+    function liftFinger(event) {
+      fingers.delete(event.pointerId);
+    }
+    window.addEventListener("pointerup", liftFinger);
+    window.addEventListener("pointercancel", liftFinger);
+    window.addEventListener("blur", () => fingers.clear());   // switched to another app or window: forget them all
+
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;                              // holding a key down only counts once
+      if (event.key === "Escape") {
+        showStartScreen();
+      } else if (event.key === " " || event.key === "Enter") {
+        if (event.target.closest("button, a")) return;       // a focused button or link handles the key itself
+        event.preventDefault();                              // stop Space from scrolling the page
+        if (state === "start") {
+          startGame();
+        } else {
+          idleTime = 0;
+          scrubMuddiestSpot();
+        }
+      }
+    });
+
+    // Stop the right-click / long-press menu from appearing over the game.
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+    playButton.addEventListener("click", startGame);
+    pauseButton.addEventListener("click", showStartScreen);
+    window.addEventListener("resize", resize);
+
+    // ====================================================================
+    // SWITCHING SCREENS
+    // ====================================================================
+    function startGame() {
+      state = "playing";
+      startScreen.hidden = true;
+      pauseButton.hidden = false;
+      playButton.blur();              // let go of keyboard focus, so Space now goes to the game
+      idleTime = HINT_AFTER;          // show the "rub here" hand straight away, until the first touch
+
+      // Browsers only allow sound after a tap or key press, so the sound
+      // system is switched on here, not when the page loads.
+      try {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+        audio.resume();
+      } catch (error) {
+        audio = null;                 // no sound on this device; the game still works
+      }
+      playSlide(500, 1000, 0.25);     // a little "here we go" sound
+    }
+
+    function showStartScreen() {
+      state = "start";
+      startScreen.hidden = false;
+      pauseButton.hidden = true;
+      pauseButton.blur();
+      fingers.clear();                // nobody is scrubbing while the start screen is up
+    }
+
+    // ====================================================================
+    // START-UP. Runs once when the page loads.
+    // ====================================================================
+    resize();
+    newCar();
+    car.x = 0.5;                      // the first car is already parked, waiting behind the start screen
+    car.phase = "dirty";
+    showCount(false);
+    requestAnimationFrame(frame);     // start the game loop
+  </script>
+</body>
+</html>
