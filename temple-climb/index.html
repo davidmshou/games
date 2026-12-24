@@ -1,0 +1,3571 @@
+<!DOCTYPE html>
+<!--
+  TEMPLE CLIMB  (temple-climb/index.html in the `games` repo)
+
+  What it is: A platform game for the whole family. A monkey runs, leaps,
+  bounces off walls and swings on vines, from the jungle floor up through an
+  old temple, to reach the golden banana on its roof. Everything you see is
+  drawn by code: there are no picture files.
+
+  There are two ways to play the same level:
+    EASY (big green button). For small kids. The monkey runs by himself and
+         waits at every edge. One tap anywhere does the next move, and he
+         always lands it. Thorns are flowers and beetles are friends. Nobody
+         can lose and there is no timer.
+    HARD (orange button). For grown-ups. You steer and you jump. There are
+         three hearts, thorns, grumpy beetles, long drops and a clock.
+
+  Controls:
+    EASY   Touch / mouse: tap anywhere.     Keyboard: Space, Enter or Up.
+    HARD   Touch / mouse: arrows bottom left, jump bottom right (anywhere on
+                          the right half of the screen counts as jump).
+           Keyboard:      Left and Right (or A and D) run. Space, Up or W jumps.
+           Hold jump for longer to go higher. In the air, push against a wall
+           to cling to it, then jump to bounce off. Touch a vine in the air to
+           grab it, push left and right to swing, jump to let go.
+    BOTH   Small pause button (top right) or Escape = back to the start screen.
+           There, the button you were using carries on where you left off, the
+           round arrow starts again from the bottom, and the house goes back
+           to all games.
+
+  Finding your way round this file. Search for these words in capitals:
+    SETTINGS           numbers that are safe to play with
+    THE LEVEL          the temple, drawn with letters. Change a letter, change the temple!
+    STATE              everything the game remembers
+    READING THE LEVEL  turns the letters into walls, vines and bananas
+    HARD MODE          running, jumping, walls, vines, getting hurt
+    EASY MODE          the monkey who plays by himself
+    THE GAME LOOP      update, then draw, again and again
+    DRAWING            the biggest part. You can change the game without reading it.
+    INPUT              fingers, mouse and keys
+
+  Ideas for what to add next:
+    - More levels, and a map to choose them from.
+    - New rooms: stones that crumble, moving platforms, a waterfall.
+    - A boss at the top, or the gorilla from Banana Quest waiting with a drum.
+    - A game controller for hard mode (the browser's Gamepad API).
+    - Music, birdsong and dripping water. A mute button for parents.
+    - Three hidden stars in every level for grown-ups to hunt for.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d4a43">
+  <!-- Full screen on phones: when this page is added to the Home Screen, these
+       lines make it open like an app, with no address bar or browser buttons. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">   <!-- use the whole screen, even behind the clock -->
+  <meta name="apple-mobile-web-app-title" content="Temple Climb">                   <!-- the name under the icon -->
+  <title>Temple Climb</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐵</text></svg>">
+  <!-- The picture for this page's Home Screen button on iPhones and iPads (icon.png, in this folder). -->
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    /* Lets us hide things from JavaScript with  element.hidden = true  */
+    [hidden] { display: none !important; }
+
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+
+    body {
+      background: #1d4a43;
+      color: white;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      /* The next lines stop the browser from scrolling, zooming, selecting
+         text or showing pop-up menus while fingers are pressing. */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* The canvas is the drawing surface. It covers the whole window. */
+    canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Bananas and hearts (top left) and the clock (top middle). A dark
+       shadow keeps white text readable on any background. */
+    #hud, #clock {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));      /* env(...) keeps clear of the notch on phones */
+      font-size: clamp(1.5rem, 5.5vmin, 2.4rem);     /* vmin = 1% of the screen's shorter side */
+      font-weight: 800;
+      line-height: 1.25;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+      pointer-events: none;                          /* presses pass through to the game underneath */
+    }
+    #hud { left: max(16px, env(safe-area-inset-left)); }
+    #hearts { font-size: 0.8em; letter-spacing: 0.08em; }
+    #hearts .lost { opacity: 0.3; filter: grayscale(1); }
+    #count { display: inline-block; }
+    #clock {
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(1.1rem, 4vmin, 1.7rem);
+      font-variant-numeric: tabular-nums;            /* every digit equally wide, so the clock doesn't jiggle */
+    }
+
+    #pauseButton {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.65);
+      cursor: pointer;
+    }
+    #pauseButton svg { width: 100%; height: 100%; fill: #2b2d42; }
+
+    /* Hard mode's touch buttons. These are only pictures: presses go straight
+       through them to the canvas, and INPUT works out what each finger means. */
+    .pad {
+      position: fixed;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      width: clamp(72px, 19vmin, 104px);
+      height: clamp(72px, 19vmin, 104px);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.22);
+      border: 3px solid rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+    }
+    .pad svg { width: 100%; height: 100%; fill: rgba(255, 255, 255, 0.9); }
+    .pad.pressed { background: rgba(255, 255, 255, 0.5); }
+    #padLeft  { left: max(14px, env(safe-area-inset-left)); }
+    #padRight { left: calc(max(14px, env(safe-area-inset-left)) + clamp(72px, 19vmin, 104px) + 12px); }
+    #padJump  { right: max(18px, env(safe-area-inset-right)); }
+
+    /* The start screen sits on top of the canvas, see-through so the jungle shows behind it. */
+    #startScreen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: rgba(8, 32, 30, 0.42);
+    }
+    #startScreen h1 {
+      margin: 0 0 3vmin;
+      font-size: clamp(2rem, 10vmin, 5rem);
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      color: #ffe39a;
+      text-shadow: 0 0.06em 0 #7a4a1c, 0 0.12em 0.3em rgba(0, 0, 0, 0.6);
+    }
+    #results {
+      margin: 0 0 3vmin;
+      font-size: clamp(1.2rem, 5vmin, 2rem);
+      font-weight: 800;
+      white-space: pre;                              /* keep the wide spaces between the numbers */
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+    }
+    #choices { display: flex; align-items: center; justify-content: center; }
+    .choice { display: flex; flex-direction: column; align-items: center; margin: 0 4vmin; }
+    .label { margin-top: 2.5vmin; font-size: clamp(1rem, 3.8vmin, 1.5rem); font-weight: 700; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+
+    .play { padding: 0; border: none; border-radius: 50%; cursor: pointer; }
+    .play svg { width: 100%; height: 100%; fill: white; }
+    #easyButton {
+      width: min(42vmin, 230px);
+      height: min(42vmin, 230px);
+      background: #34c759;
+      box-shadow: 0 10px 0 #1f9a40;
+      animation: pulse 0.9s ease-in-out infinite alternate;   /* gently grows and shrinks: "tap me!" */
+    }
+    #hardButton {
+      width: min(25vmin, 140px);
+      height: min(25vmin, 140px);
+      background: #ff8a1f;
+      box-shadow: 0 7px 0 #c25c05;
+    }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.07); }
+    }
+
+    .corner {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.85);
+      font-size: 34px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    #homeButton    { left: max(16px, env(safe-area-inset-left)); }
+    #restartButton { right: max(16px, env(safe-area-inset-right)); }
+    #restartButton svg { width: 70%; height: 70%; fill: none; stroke: #2b2d42; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+
+    button:focus-visible, a:focus-visible { outline: 5px solid white; outline-offset: 4px; }
+  </style>
+</head>
+
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div>🍌 <span id="count">0</span></div>
+    <div id="hearts" hidden></div>
+  </div>
+  <div id="clock" hidden>0:00.0</div>
+
+  <button id="pauseButton" aria-label="Pause" hidden>
+    <svg viewBox="0 0 100 100"><rect x="30" y="28" width="14" height="44" rx="4"/><rect x="56" y="28" width="14" height="44" rx="4"/></svg>
+  </button>
+
+  <div id="pads" hidden>
+    <div class="pad" id="padLeft"><svg viewBox="0 0 100 100"><polygon points="60,28 26,50 60,72"/></svg></div>
+    <div class="pad" id="padRight"><svg viewBox="0 0 100 100"><polygon points="40,28 74,50 40,72"/></svg></div>
+    <div class="pad" id="padJump"><svg viewBox="0 0 100 100"><polygon points="28,56 50,24 72,56"/><rect x="41" y="54" width="18" height="22" rx="3"/></svg></div>
+  </div>
+
+  <div id="startScreen">
+    <h1>Temple Climb</h1>
+    <p id="results" hidden></p>
+    <div id="choices">
+      <div class="choice">
+        <button class="play" id="easyButton" aria-label="Play easy mode">
+          <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+        </button>
+        <div class="label">🌼 easy</div>
+        <div class="label" id="stars" hidden></div>
+      </div>
+      <div class="choice">
+        <button class="play" id="hardButton" aria-label="Play hard mode">
+          <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+        </button>
+        <div class="label">❤️❤️❤️ hard</div>
+        <div class="label" id="best" hidden></div>
+      </div>
+    </div>
+    <a class="corner" id="homeButton" href="../index.html" aria-label="Back to all games">🏠</a>
+    <button class="corner" id="restartButton" aria-label="Start again from the bottom" hidden>
+      <svg viewBox="0 0 100 100"><path d="M76 34 A32 32 0 1 0 82 56"/><path d="M80 14 L78 36 L56 34"/></svg>
+    </button>
+  </div>
+
+  <script>
+    // ====================================================================
+    // SETTINGS. Safe things to play with: change one, save, refresh.
+    // Distances are in BLOCKS. One letter in THE LEVEL is one block, and the
+    // monkey is about one block tall.
+    // ====================================================================
+    const RUN_SPEED = 7;          // how fast the monkey runs, in blocks per second
+    const JUMP_HEIGHT = 3.4;      // hard mode: how many blocks high a full jump goes
+    const JUMP_TIME = 0.37;       // hard mode: seconds it takes to get up there. Bigger = floatier.
+    const HEARTS = 3;             // hard mode: how many hearts he starts with
+    const BEETLE_SPEED = 1.4;     // how fast the beetles walk
+    const HINT_AFTER = 4;         // easy mode: seconds without a tap before a hand shows what to do
+    const PARTY_SECONDS = 4;      // how long the party at the top lasts
+    const SCARF = "#ff4f79";      // the color of his scarf
+    const FUR = "#9c6541";        // the color of his fur...
+    const FUR_DARK = "#774a2d";   // ...in the shade...
+    const FUR_LIGHT = "#b98058";  // ...and in the light
+    const COLORS = ["#ff5d5d", "#ff9f1c", "#ffd23f", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];   // confetti
+
+    // ====================================================================
+    // THE LEVEL. Each room is a picture made of letters. Change a letter,
+    // save, refresh, and you have changed the temple.
+    //
+    //   #   a solid block                 .   nothing
+    //   =   a wooden plank: he can jump up through it and stand on it
+    //   ^   thorns (flowers in easy mode)
+    //   v   a vine hangs from here, and each | below makes it one block longer
+    //   o   a banana                      b   a beetle
+    //   t   a torch                       c   a fire bowl. He lights it as he passes, and in
+    //   w   a window                          hard mode he comes back here when he runs out of hearts.
+    //   m   a big stone monkey face, carved in a wall
+    //   s   where the monkey starts       g   the golden banana
+    //   <   the way in to the room        >   the way out of it. The game lines up every way in with
+    //                                         the last way out, so a room can be as tall as it likes.
+    //   A B C...  the EASY route. In easy mode he goes from letter to letter, in order (every
+    //       room starts again at A). Where he can run to the next letter, he just runs. Where he
+    //       can't, he waits for a tap and then leaps. A letter on a wall or at the end of a vine
+    //       is a place to hang on.
+    //
+    // inside: true gives the room a back wall. dark: 0 is daylight and 1 is pitch black.
+    // Every row in a picture must be the same length. If something looks wrong after a change,
+    // press F12 in the browser and open the Console: checkLevel() writes down any mistakes it finds.
+    // ====================================================================
+    const LEVEL = [
+      { // The jungle floor: a gap, a hanging plank and a first vine.
+        look: "earth", inside: false, dark: 0, picture: `
+          ............................................
+          ..............................=====.........
+          ................................v...........
+          ................................|...........
+          ....................DooE........|...........
+          ..............o.....====........|....o......
+          .............o.o.............o..H....I.....>
+          ............A...B.C......F.G.........#######
+          <.s..o.o.o###...############.........#######
+          #############...############.........#######
+          #############...############.........#######
+          #############...############.........#######
+        ` },
+      { // The ruins outside the temple: thorns, a beetle and a broken pillar.
+        look: "stone", inside: false, dark: 0, picture: `
+          ..................................
+          ..................................
+          ..................................
+          ....................oo...oo.......
+          ...................o..DE..........
+          ........ooo...........##...F..c..>
+          ...........B...b..C...##...#######
+          <.....A....########...##...#######
+          #######^^^^########...##...#######
+          ###################...##...#######
+          ###################...##...#######
+        ` },
+      { // Through the door and up the first shaft, bouncing from wall to wall.
+        look: "stone", inside: true, dark: 0.62, picture: `
+          ####################
+          ########............
+          ########............
+          ########..o...t.....
+          ########...F.......>
+          ########.o.#########
+          ########E..#########
+          ########.o.#########
+          ########..D#########
+          ###m####.o.#########
+          ########C..#########
+          ...........#########
+          ..........B#########
+          ....t......#########
+          <........A.#########
+          ####################
+          ####################
+        ` },
+      { // The great hall: windows, two trenches full of thorns, a beetle.
+        look: "stone", inside: true, dark: 0.6, picture: `
+          ####################################
+          ####################################
+          ##..................................
+          ##...........www...............www..
+          ##...........www...............www..
+          .............www........oo.....www..
+          ........BoC.........F.G.............
+          ........===.........###....H...c...>
+          <..t..A.....D.ob.oE.###....#########
+          #######.....###########....#########
+          #######^^^^^###########^^^^#########
+          ####################################
+        ` },
+      { // Under the old bridge: four vines over a very long drop.
+        look: "stone", inside: false, dark: 0, picture: `
+          ########################################
+          ########################################
+          .........v.....v...........v.....v......
+          .........|.....|...........|.....|......
+          .........|.....|...........|.....|......
+          .........|.....|...........|.....|......
+          .........|..o..|..o........|..o..|..o...
+          ......o..B.....C.........o.F.....G......
+          ...................D.c.E............H..>
+          <....A.............#####............####
+          ######.............#####............####
+          ######.............#####............####
+          ######.............#####............####
+        ` },
+      { // The tower: up the planks, then wall to wall to the roof.
+        look: "stone", inside: true, dark: 0.66, picture: `
+          ####################
+          ######..............
+          ######..............
+          ######......t.......
+          ######.o.H.........>
+          ######G..###########
+          ######.o.###########
+          ######..F###########
+          ######.o.###########
+          ######E....#########
+          ######..o..#########
+          ######...D.#########
+          ######...==#########
+          ######..o..#########
+          ######.C...#########
+          ######==...#########
+          ........o..#########
+          .........B.#########
+          ...t.....==#########
+          ........o..#########
+          <...c..A...#########
+          ########^^^#########
+          ####################
+        ` },
+      { // The roof: one last gap, the steps, and the golden banana.
+        look: "stone", inside: false, dark: 0, picture: `
+          ......................................
+          ......................................
+          ......................................
+          .........................g............
+          ......................................
+          .......................C..............
+          .....................o.#####..........
+          ..................b.###########.......
+          ........oo.....o.###############......
+          <..c..A....B.o##################......
+          #######....#####################......
+          #######....#####################......
+        ` },
+    ];
+
+    // ====================================================================
+    // MORE NUMBERS. These are for the code more than for playing with.
+    // ====================================================================
+    const HALF = 0.3;             // half of how wide the monkey is when he bumps into things
+    const TALL = 0.95;            // how tall he is
+    const HANG = 1.08;            // how far below his hands his feet are when he hangs from a vine
+    const STEP = 1 / 120;         // the longest slice of time the monkey moves in one go (see update)
+    const GRAVITY = 2 * JUMP_HEIGHT / (JUMP_TIME * JUMP_TIME);   // the pull that gives exactly JUMP_HEIGHT in JUMP_TIME
+    const JUMP_SPEED = GRAVITY * JUMP_TIME;                      // the push off the ground that goes with it
+    const FALL_LIMIT = 18;        // he never falls faster than this
+    const SLIDE_SPEED = 2.4;      // how fast he slides down a wall he is clinging to
+    const LEAP_PULL = 28;         // easy mode: a gentler gravity, for big floaty leaps
+    const GLIDE = 5;              // how quickly the camera closes in on the spot it is aiming for
+    const CHUNK = 8;              // the temple is painted in squares of 8 x 8 blocks (see DRAWING: THE TEMPLE)
+    const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319];   // the notes C D E G A C D E. Any of them sound nice together.
+
+    // The names our scores are saved under. All of your games share one storage
+    // area on github.io, so each key starts with the game's name to avoid mix-ups.
+    const SAVE_BEST_TIME = "games.temple-climb.bestTime";           // hard mode: seconds
+    const SAVE_BEST_BANANAS = "games.temple-climb.bestBananas";     // hard mode
+    const SAVE_STARS = "games.temple-climb.stars";                  // easy mode: one star for every golden banana
+    const SAVE_LAST_MODE = "games.temple-climb.lastMode";           // "easy" or "hard", so Space can start the one you like
+
+    // ====================================================================
+    // PAGE ELEMENTS. Grab the HTML pieces we need to talk to.
+    // ====================================================================
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");          // ctx is the "pen" we draw with
+    const startScreen = document.getElementById("startScreen");
+    const easyButton = document.getElementById("easyButton");
+    const hardButton = document.getElementById("hardButton");
+    const restartButton = document.getElementById("restartButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const countLabel = document.getElementById("count");
+    const heartsLabel = document.getElementById("hearts");
+    const clockLabel = document.getElementById("clock");
+    const resultsLabel = document.getElementById("results");
+    const bestLabel = document.getElementById("best");
+    const starsLabel = document.getElementById("stars");
+    const pads = document.getElementById("pads");
+    const padLeft = document.getElementById("padLeft");
+    const padRight = document.getElementById("padRight");
+    const padJump = document.getElementById("padJump");
+
+    // ====================================================================
+    // STATE. Everything the game remembers while it runs.
+    // ====================================================================
+    let state = "start";         // "start" = start screen is showing, "playing" = the monkey can move
+    let mode = "easy";           // "easy" or "hard"
+    let run = null;              // this climb (an object, like a Python dict): its time, bananas and hearts. newRun() makes it.
+    let level = null;            // the temple: its walls, vines, bananas... buildLevel() makes it from THE LEVEL.
+    let hero = null;             // the monkey. newHero() makes him.
+    let camera = { x: 0, y: 0, lead: 0, floor: 0 };   // x, y = the world position in the middle of the screen
+    let bits = [];               // short-lived bits: dust, leaves, sparkles, confetti
+    let partyTime = 0;           // seconds of party left
+    let idleTime = 0;            // seconds since the last tap or key
+    let clock = 0;               // seconds the page has been open; used for wobbles, flames and blinking
+    let shake = 0;               // how much the picture is shaking: 1 = a lot, fading to 0
+    let outdoors = 1;            // 1 = the monkey is outside, 0 = inside, and in between as he goes through a door
+    const keys = { left: false, right: false, jump: false };   // which keys are held down
+    const fingers = new Map();   // hard mode: every finger on the screen, and its job. See INPUT.
+    let padMiddle = 0;           // the x between the two arrow buttons, in pixels
+    let width = 0;               // screen size in pixels, set by resize()
+    let height = 0;
+    let sharpness = 1;           // real pixels per CSS pixel, set by resize()
+    let quality = 2;             // the most sharpness we allow. Drops on a device that can't keep up: see watchSpeed()
+    let slowTime = 0;            // seconds the game has been running too slowly
+    let unit = 40;               // how many pixels one block is, set by resize()
+    let originX = 0;             // where world (0, 0) is on the screen right now, set by draw()
+    let originY = 0;
+    let audio = null;            // the sound system; created on the first tap
+    let hiss = null;             // one second of random noise, for whooshes and thuds
+    let noteTime = 0;            // when the last banana was picked up, so quick ones climb the scale
+    let noteStep = 0;
+    let lastTime = 0;            // when the previous frame was drawn
+
+    // ====================================================================
+    // SMALL HELPERS
+    // ====================================================================
+
+    // Keep a number between a lowest and a highest value.
+    function clamp(value, low, high) {
+      return Math.max(low, Math.min(high, value));
+    }
+
+    // Move a number toward a target, by no more than `step`.
+    function approach(value, target, step) {
+      return value < target ? Math.min(value + step, target) : Math.max(value - step, target);
+    }
+
+    // What share of the remaining distance to cover in dt seconds, for things
+    // that start quickly and settle gently. Works the same at any frame rate.
+    function ease(rate, dt) {
+      return 1 - Math.exp(-rate * dt);
+    }
+
+    // The number that is `share` of the way from a to b (0 = a, 1 = b).
+    function mix(a, b, share) {
+      return a + (b - a) * share;
+    }
+
+    // Two colors mixed, each written as [red, green, blue].
+    function mixColor(a, b, share) {
+      return "rgb(" + Math.round(mix(a[0], b[0], share)) + "," + Math.round(mix(a[1], b[1], share)) + "," + Math.round(mix(a[2], b[2], share)) + ")";
+    }
+
+    function pick(list) {
+      return list[Math.floor(Math.random() * list.length)];   // like Python's random.choice
+    }
+
+    // A "random" number from 0 to 1 that is always the same for the same
+    // a, b and c. The temple uses it for cracks, moss and grass, so that a
+    // wall looks the same every time it is painted.
+    function hash(a, b, c) {
+      const n = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+      return n - Math.floor(n);
+    }
+
+    // ====================================================================
+    // SAVING. localStorage keeps small bits of text on this device.
+    // It can be blocked (private browsing, for example), so every use is
+    // wrapped in try/catch: if it fails, the game carries on without saving.
+    // ====================================================================
+    function loadText(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (error) {
+        return null;
+      }
+    }
+
+    // A saved number, or 0 if there is nothing sensible there.
+    function loadNumber(key) {
+      const saved = Number(loadText(key));
+      return Number.isFinite(saved) && saved > 0 ? saved : 0;
+    }
+
+    function save(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (error) {
+        // Not saved. That's fine, the game still works.
+      }
+    }
+
+    // ====================================================================
+    // SCREEN SIZE AND THE WORLD.
+    //
+    // Nothing in the temple is stored in screen pixels. Everything has a
+    // WORLD position, measured in blocks: x goes right, and y goes UP (like a
+    // graph in math class, and the opposite of screen pixels). `camera` is
+    // the world position in the middle of the screen. screenX() and screenY()
+    // turn world positions into pixels.
+    // ====================================================================
+    function resize() {
+      // Phones pack 2 or 3 real pixels into each "CSS pixel". We make the
+      // canvas that much bigger inside so drawings stay sharp, then scale the
+      // pen so the rest of the code can ignore the difference. This game has
+      // a lot to draw, so 2 is the limit: 3 looks the same and costs double.
+      sharpness = Math.min(window.devicePixelRatio || 1, quality);
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.round(width * sharpness));
+      canvas.height = Math.max(1, Math.round(height * sharpness));
+      ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+
+      // How big is a block? Big enough to see well, small enough to see what
+      // is coming. Easy mode zooms in a little. Rounded to a whole number of
+      // real pixels, so that the painted squares of temple meet with no gaps.
+      const blocksHigh = mode === "easy" ? 8.6 : 10.5;
+      const blocksWide = mode === "easy" ? 9.2 : 9.6;
+      const wanted = Math.min(height / blocksHigh, width / blocksWide) * sharpness;
+      unit = Math.max(8, Math.round(wanted)) / sharpness;
+
+      forgetPictures();
+      measurePads();
+    }
+
+    function screenX(x) {
+      return originX + x * unit;
+    }
+
+    function screenY(y) {
+      return originY - y * unit;
+    }
+
+    // ====================================================================
+    // READING THE LEVEL. Turns the pictures in THE LEVEL into lists of
+    // things. The walls are kept as columns: level.columns[12] is the 13th
+    // column of the whole temple, and its `cells` go from the bottom up.
+    // ====================================================================
+    function buildLevel() {
+      level = { columns: [], rooms: [], route: [], bananas: [], beetles: [], vines: [], torches: [], bowls: [], windows: [], faces: [], start: null, goal: null };
+      let wayInY = 0;                                             // how high the way in to the next room must be
+
+      for (const plan of LEVEL) {
+        const rows = plan.picture.trim().split("\n").map((row) => row.trim());   // like Python's split and strip
+        const lastRow = rows.length - 1;
+        const wayIn = rows.findIndex((row) => row[0] === "<");
+        const wayOut = rows.findIndex((row) => row[row.length - 1] === ">");
+        const bottom = wayInY - (lastRow - wayIn);                // the y of the picture's bottom row
+        const left = level.columns.length;
+        const room = {
+          left: left, right: left + rows[0].length, bottom: bottom, top: bottom + rows.length,
+          look: plan.look, inside: plan.inside, dark: plan.dark,
+        };
+        level.rooms.push(room);
+
+        const letters = [];
+        for (let c = 0; c < rows[0].length; c++) {
+          const cells = [];
+          for (let r = lastRow; r >= 0; r--) {                    // from the bottom row up, because y goes up
+            const letter = rows[r][c] || ".";
+            const x = left + c + 0.5;                             // the middle of this block...
+            const y = bottom + lastRow - r;                       // ...and its floor
+            cells.push(letter === "m" ? "#" : "#=^w".includes(letter) ? letter : ".");
+
+            if (letter === "s") level.start = { x: x, y: y };
+            if (letter === "g") level.goal = { x: x, y: y + 0.5 };
+            if (letter === "o") level.bananas.push({ x: x, y: y + 0.5, taken: false });
+            if (letter === "b") level.beetles.push({ x: x, y: y, from: x, to: x, facing: -1, flat: 0, gone: false, greeted: false });
+            if (letter === "t") level.torches.push({ x: x, y: y + 0.5 });
+            if (letter === "c") level.bowls.push({ x: x, y: y, lit: false, flare: 0 });
+            if (letter === "w") addGlass(left + c, y);
+            if (letter === "m") level.faces.push({ x: x, y: y + 0.5 });
+            if (letter === "v") {
+              let blocks = 1;                                     // count the | below it. A route letter ends the vine.
+              while (rows[r + blocks] && /[|A-Z]/.test(rows[r + blocks][c])) blocks += 1;
+              const underPlank = r > 0 && rows[r - 1][c] === "=";
+              const longer = underPlank ? 0.72 : 0;               // planks are thin, so reach up to touch it
+              level.vines.push({ x: x, top: y + 1 + longer, length: blocks - 0.5 + longer, angle: 0, speed: 0, wind: Math.random() * 6, held: false });
+            }
+            if (/[A-Z]/.test(letter)) letters.push({ letter: letter, x: x, y: y });
+          }
+          level.columns.push({ room: room, cells: cells });
+        }
+        letters.sort((a, b) => (a.letter < b.letter ? -1 : 1));   // A first, then B, then C...
+        for (const spot of letters) level.route.push(spot);
+        if (wayOut >= 0) wayInY = bottom + lastRow - wayOut;
+      }
+
+      checkLevel();
+
+      // Beetles walk back and forth as far as their floor goes.
+      for (const beetle of level.beetles) {
+        while (isFloor(Math.floor(beetle.from - 1), beetle.y - 1)) beetle.from -= 1;
+        while (isFloor(Math.floor(beetle.to + 1), beetle.y - 1)) beetle.to += 1;
+      }
+
+      finishRoute();
+    }
+
+    // Look for mistakes in the pictures and explain them in the browser's Console (F12).
+    // The game carries on as well as it can.
+    function checkLevel() {
+      LEVEL.forEach((plan, number) => {
+        const rows = plan.picture.trim().split("\n").map((row) => row.trim());
+        const say = (problem) => console.warn("THE LEVEL, room " + (number + 1) + ": " + problem);
+        rows.forEach((row, r) => {
+          if (row.length !== rows[0].length) say("row " + (r + 1) + " has " + row.length + " letters, but row 1 has " + rows[0].length + ".");
+        });
+        if (!rows.some((row) => row[0] === "<")) say("no way in. Put a < at the left end of a row.");
+        if (number < LEVEL.length - 1 && !rows.some((row) => row[row.length - 1] === ">")) say("no way out. Put a > at the right end of a row.");
+      });
+      if (!level.start) {
+        console.warn("THE LEVEL: no s, so the monkey starts at the way in.");
+        level.start = { x: 1.5, y: 0 };
+      }
+      if (!level.goal) {
+        console.warn("THE LEVEL: no g, so there is no golden banana to reach. It has been put at the far end.");
+        const last = level.rooms[level.rooms.length - 1];
+        level.goal = { x: last.right - 2.5, y: (last.bottom + last.top) / 2 };
+      }
+    }
+
+    // Neighbouring w blocks make one window. x1 to x2 is how wide it is, y1 to y2 how tall.
+    function addGlass(col, row) {
+      const pane = level.windows.find((each) => col <= each.x2 && row >= each.y1 && row <= each.y2);
+      if (pane) {
+        pane.x2 = Math.max(pane.x2, col + 1);
+        pane.y2 = Math.max(pane.y2, row + 1);
+      } else {
+        level.windows.push({ x1: col, x2: col + 1, y1: row, y2: row + 1 });
+      }
+    }
+
+    // What is at this column and row? Below a picture its bottom row carries
+    // on for ever (so floors are thick and drops are deep). Above it is sky.
+    function tileAt(col, row) {
+      const column = level.columns[col];
+      if (!column) return "#";                                    // past either end of the level: a wall
+      const i = row - column.room.bottom;
+      if (i < 0) return column.cells[0] === "#" ? "#" : ".";
+      return i < column.cells.length ? column.cells[i] : ".";
+    }
+
+    function solid(col, row) {
+      return tileAt(col, row) === "#";
+    }
+
+    // Can he stand on top of this block? Only if there is space above it.
+    function isFloor(col, row) {
+      const tile = tileAt(col, row);
+      const above = tileAt(col, row + 1);
+      return (tile === "#" || tile === "=") && above !== "#" && above !== "^" && col >= 0 && col < level.columns.length;
+    }
+
+    function roomAt(x) {
+      return level.columns[clamp(Math.floor(x), 0, level.columns.length - 1)].room;
+    }
+
+    // The easy route: work out what kind of place each letter is, and whether
+    // he can simply run from it to the next one.
+    function finishRoute() {
+      for (const spot of level.route) {
+        const col = Math.floor(spot.x);
+        const vine = level.vines.find((each) => each.x === spot.x && spot.y < each.top && spot.y + 1 > each.top - each.length);
+        if (vine) {
+          spot.kind = "vine";
+          spot.vine = vine;
+          spot.y = vine.top - vine.length - HANG;                 // from here on, a spot is where his FEET go
+        } else if (isFloor(col, spot.y - 1)) {
+          spot.kind = "floor";
+        } else {
+          spot.kind = "wall";
+          spot.side = solid(col + 1, spot.y) ? 1 : -1;            // which side the wall is on: 1 = right, -1 = left
+          spot.x = spot.side === 1 ? col + 1 - HALF : col + HALF;
+        }
+      }
+      level.route.unshift({ kind: "floor", x: level.start.x, y: level.start.y });              // unshift = add at the front
+      level.route.push({ kind: "goal", x: level.goal.x - 0.35, y: level.goal.y - 1 });
+      for (let i = 0; i < level.route.length - 1; i++) {
+        level.route[i].runs = canRun(level.route[i], level.route[i + 1]);
+      }
+    }
+
+    // Is there floor all the way from one spot to the other, with no step
+    // higher or lower than one block?
+    function canRun(from, to) {
+      if (from.kind !== "floor" || to.kind !== "floor") return false;
+      const step = to.x > from.x ? 1 : -1;
+      let y = from.y;
+      for (let col = Math.floor(from.x); col !== Math.floor(to.x);) {
+        col += step;
+        if (isFloor(col, y)) y += 1;                              // a step up
+        else if (isFloor(col, y - 1)) y += 0;                     // level ground
+        else if (isFloor(col, y - 2)) y -= 1;                     // a step down
+        else return false;                                        // a gap, a wall or thorns
+      }
+      return y === to.y;
+    }
+
+    // Start a fresh climb.
+    function newRun(newMode) {
+      mode = newMode;
+      buildLevel();                                               // everything back in its place
+      run = { time: 0, bananas: 0, hearts: HEARTS, finished: false, bowl: level.start };
+      hero = newHero(level.start.x, level.start.y);
+      bits = [];
+      partyTime = 0;
+      idleTime = HINT_AFTER;                                      // show the pointing hand at the first edge straight away
+      resize();                                                   // the two modes zoom differently
+      camera = { x: cameraLimit(hero.x + 3), y: hero.y + 1.5, lead: 1.5, floor: hero.y };
+      outdoors = 1;
+      showCount(false);
+      showHearts();
+    }
+
+    function newHero(x, y) {
+      return {
+        x: x, y: y,              // the spot between his feet
+        vx: 0, vy: 0,            // v = velocity: how fast he moves right and up, in blocks per second
+        facing: 1,               // 1 = looking right, -1 = looking left
+        move: "ground",          // what he is doing: "ground", "air", "wall", "vine", "leap", "bubble" or "cheer"
+        onGround: true,
+        wall: 0,                 // which side he is touching a wall on: 1 = right, -1 = left, 0 = no wall
+        vine: null,              // the vine he is holding...
+        grip: 0,                 // ...and how far down it his hands are
+        lastVine: null,          // the vine he let go of last...
+        vineRest: 0,             // ...and seconds until he may grab it again
+        jumpAsked: 0,            // hard mode: seconds a press of the jump button still counts for
+        groundTime: 0,           // hard mode: seconds he may still jump after running off an edge
+        wallTime: 0,             // hard mode: seconds he may still jump after leaving a wall
+        wallSide: 0,
+        lastWallJump: 0,         // which side he last bounced off
+        steerLock: 0,            // hard mode: seconds until the arrows work again (after bouncing off a wall)
+        safeTime: 0,             // hard mode: seconds he can't be hurt again
+        safeSpot: { x: x, y: y },   // hard mode: the last good place he stood
+        spot: 0,                 // easy mode: how far along level.route he has got
+        waiting: 0,              // easy mode: seconds he has been waiting for a tap
+        tapped: 0,               // easy mode: seconds a tap still counts for
+        leap: null,              // easy mode: the leap he is in the middle of
+        ride: null,              // hard mode: the bubble ride he is in the middle of
+        stretch: 0,              // drawing: above 0 = stretched tall, below 0 = squashed flat
+        turn: 0,                 // drawing: how far through a somersault he is, in radians
+        stride: 0,               // drawing: where his legs are in their running circle
+        pose: pose({}),          // drawing: where his hands, feet and head are
+        tail: [2.7, 2.5, 2.3, 2.1, 1.9, 1.7, 1.5, 1.3, 1.1],   // drawing: which way each piece of his tail points
+        scarf: [4.2, 4.2, 4.2, 4.2],
+      };
+    }
+
+    // ====================================================================
+    // MOVING WITHOUT GOING THROUGH WALLS. Both modes use this.
+    // ====================================================================
+
+    // Move the monkey by (dx, dy) and stop him at anything solid. Sideways
+    // first, then up or down: doing them one at a time makes it easy to know
+    // which side he bumped.
+    function moveBody(dx, dy) {
+      hero.x += dx;
+      const side = Math.sign(dx);
+      if (side !== 0) {
+        const col = Math.floor(hero.x + side * HALF);
+        const low = Math.floor(hero.y + 0.05);
+        const high = Math.floor(hero.y + TALL - 0.05);
+        for (let row = low; row <= high; row++) {
+          if (!solid(col, row)) continue;                         // "continue" = skip to the next row
+          const lip = row + 1 - hero.y;                           // how far the top of this block is above his feet
+          if (!hero.onGround && lip < 0.35 && row === low && !solid(col, row + 1) && !solid(col, row + 2)) {
+            hero.y = row + 1;                                     // so close! Help him over the edge.
+            hero.vy = Math.max(hero.vy, 0);
+          } else {
+            hero.x = side > 0 ? col - HALF : col + 1 + HALF;
+            hero.vx = 0;
+          }
+          break;
+        }
+      }
+
+      const before = hero.y;
+      hero.y += dy;
+      const first = Math.floor(hero.x - HALF + 0.02);             // he can be over two columns at once
+      const last = Math.floor(hero.x + HALF - 0.02);
+      hero.onGround = false;
+      for (let col = first; col <= last; col++) {
+        if (dy <= 0) {
+          const row = Math.floor(hero.y);
+          const tile = tileAt(col, row);
+          // A block always stops him. A plank only does if his feet were above it.
+          if (tile === "#" || (tile === "=" && before >= row + 1 - 0.001)) {
+            hero.y = row + 1;
+            hero.onGround = true;
+          }
+        } else {
+          const row = Math.floor(hero.y + TALL);
+          if (solid(col, row)) {                                  // bumped his head
+            hero.y = row - TALL;
+            hero.vy = Math.min(hero.vy, 0);
+          }
+        }
+      }
+
+      hero.wall = 0;
+      if (!hero.onGround) {
+        for (const each of [1, -1]) {
+          const col = Math.floor(hero.x + each * (HALF + 0.06));
+          if (solid(col, Math.floor(hero.y + 0.25)) && solid(col, Math.floor(hero.y + 0.75))) hero.wall = each;
+        }
+      }
+    }
+
+    // Gravity for dt seconds, then move. Using the average of the old and the
+    // new falling speed makes every jump exactly the same height at 60, 144
+    // or 480 frames per second.
+    function fall(dt, pull, limit) {
+      const wasOnGround = hero.onGround;
+      const before = hero.vy;
+      hero.vy = Math.max(hero.vy - pull * dt, -limit);
+      const impact = -hero.vy;
+      moveBody(hero.vx * dt, (before + hero.vy) / 2 * dt);
+      if (hero.onGround) {
+        hero.vy = 0;
+        if (!wasOnGround) land(impact);
+      }
+    }
+
+    function land(impact) {
+      hero.lastWallJump = 0;
+      if (impact < 5) return;                                     // only a little step
+      hero.stretch = -clamp(impact / 60, 0.08, 0.28);
+      dust(hero.x, hero.y, impact > 12 ? 8 : 4);
+      playNoise(0.09, clamp(impact / 90, 0.05, 0.16), 500, 180, 0);
+    }
+
+    // ====================================================================
+    // HARD MODE. You steer.
+    // ====================================================================
+    function playByHand(dt) {
+      const push = steering();                                    // -1 = left, 1 = right, 0 = neither
+      hero.jumpAsked = Math.max(0, hero.jumpAsked - dt);
+      hero.steerLock = Math.max(0, hero.steerLock - dt);
+      hero.safeTime = Math.max(0, hero.safeTime - dt);
+      hero.vineRest = Math.max(0, hero.vineRest - dt);
+
+      if (hero.move === "vine") {
+        swing(dt, push);
+        if (push !== 0) hero.facing = push;
+        if (hero.jumpAsked > 0) letGo(push);
+        return;
+      }
+
+      // SIDEWAYS. He speeds up and slows down very quickly, a bit less so in the air.
+      if (hero.steerLock === 0) {
+        const flung = push * hero.vx > RUN_SPEED;                 // flying off a vine, faster than he can run: slow down gently
+        const change = flung ? 8 : hero.onGround ? 70 : 45;       // "a ? b : c" means: if a then b, otherwise c
+        hero.vx = approach(hero.vx, push * RUN_SPEED, change * dt);
+        if (push !== 0) hero.facing = push;
+      }
+
+      // JUMPING. Two small kindnesses make jumps feel fair. A press just
+      // before he lands still counts (jumpAsked), and so does a press just
+      // after he has run off an edge (groundTime) or left a wall (wallTime).
+      hero.groundTime = hero.onGround ? 0.1 : Math.max(0, hero.groundTime - dt);
+      hero.wallTime = Math.max(0, hero.wallTime - dt);
+      if (hero.wall !== 0) {
+        hero.wallTime = 0.12;
+        hero.wallSide = hero.wall;
+      }
+      if (hero.jumpAsked > 0) {
+        if (hero.groundTime > 0) jump();
+        else if (hero.wallTime > 0) jumpOffWall();
+      }
+
+      // FALLING. The pull is stronger on the way down, and much stronger if
+      // you let go of jump on the way up. That is what makes a short tap a
+      // small hop and a long press a big jump.
+      let pull = GRAVITY;
+      if (hero.vy < 0) pull *= 1.25;
+      else if (!jumpHeld()) pull *= 2.2;
+      const clinging = hero.wall !== 0 && push === hero.wall && hero.vy < 0;
+      fall(dt, pull, clinging ? SLIDE_SPEED : FALL_LIMIT);
+
+      hero.move = hero.onGround ? "ground" : clinging ? "wall" : "air";
+      if (clinging && Math.random() < dt * 14) dust(hero.x + hero.wall * HALF, hero.y + 0.1, 1);
+
+      if (hero.onGround) rememberSafeSpot();
+      if (hero.move === "air") grabVine();
+      if (hero.y < roomAt(hero.x).bottom - 3) hurt("fall");
+    }
+
+    function jump() {
+      hero.vy = JUMP_SPEED;
+      hero.onGround = false;
+      hero.jumpAsked = 0;
+      hero.groundTime = 0;
+      hero.stretch = 0.2;
+      dust(hero.x, hero.y, 4);
+      playTone(300, 620, 0.13, 0.14, 0);
+    }
+
+    // Bounce off a wall, up and away from it. Bouncing off the SAME wall twice
+    // in a row is much weaker, so he needs two walls to climb.
+    function jumpOffWall() {
+      const side = hero.wallSide;
+      hero.vy = side === hero.lastWallJump ? 10.5 : 16.5;
+      hero.vx = -side * 8;
+      hero.facing = -side;
+      hero.lastWallJump = side;
+      hero.steerLock = 0.2;                                       // for a moment the arrows can't pull him straight back
+      hero.jumpAsked = 0;
+      hero.wallTime = 0;
+      hero.stretch = 0.2;
+      dust(hero.x + side * HALF, hero.y + 0.3, 6);
+      playTone(360, 760, 0.13, 0.14, 0);
+      playNoise(0.07, 0.07, 2400, 1200, 0);
+    }
+
+    // The last place he stood with floor on both sides. After a fall he comes back here.
+    function rememberSafeSpot() {
+      const row = Math.floor(hero.y) - 1;
+      const col = Math.floor(hero.x);
+      if (isFloor(col - 1, row) && isFloor(col, row) && isFloor(col + 1, row)) {
+        hero.safeSpot = { x: col + 0.5, y: hero.y };
+      }
+    }
+
+    // ---- Vines (both modes) ----
+
+    // Is there a vine within reach of his hands? Then hold on to it.
+    function grabVine() {
+      for (const vine of level.vines) {
+        if (vine === hero.lastVine && hero.vineRest > 0) continue;
+        const handX = hero.x - vine.x;                            // his hands, measured from the top of the vine
+        const handY = vine.top - (hero.y + 0.85);
+        const down = handX * Math.sin(vine.angle) + handY * Math.cos(vine.angle);     // how far along the vine they are...
+        const off = handX * Math.cos(vine.angle) - handY * Math.sin(vine.angle);      // ...and how far to the side of it
+        if (Math.abs(off) < 0.45 && down > 1.5 && down < vine.length + 0.45) {
+          holdVine(vine, clamp(down, 1.5, vine.length));
+          return;
+        }
+      }
+    }
+
+    function holdVine(vine, grip) {
+      hero.move = "vine";
+      hero.vine = vine;
+      hero.grip = grip;
+      hero.lastWallJump = 0;
+      hero.onGround = false;
+      vine.held = true;
+      vine.speed += hero.vx * Math.cos(vine.angle) / (grip + HANG);     // his running speed becomes swinging speed
+      hero.turn = 0;
+      leaves(hero.x, hero.y + HANG, 5);
+      playNoise(0.16, 0.1, 1800, 900, 0);
+      playTone(240, 330, 0.12, 0.07, 0.03, "triangle");
+    }
+
+    // A vine with a monkey on it is a pendulum: gravity always pulls it back
+    // to the middle, and it swings past. Pushing the way it is going makes it
+    // swing higher, just like on a playground swing.
+    function swing(dt, push) {
+      const vine = hero.vine;
+      hero.grip = approach(hero.grip, vine.length, 3 * dt);       // he slides down to the end
+      const long = hero.grip + HANG * 0.6;
+      vine.speed += (-46 / long * Math.sin(vine.angle) + push * 3.4) * dt;
+      vine.speed *= Math.exp(-0.25 * dt);
+      vine.angle = clamp(vine.angle + vine.speed * dt, -1.1, 1.1);
+      const reach = hero.grip + HANG;
+      hero.x = vine.x + Math.sin(vine.angle) * reach;
+      hero.y = vine.top - Math.cos(vine.angle) * reach;
+      hero.vx = Math.cos(vine.angle) * vine.speed * long;
+      hero.vy = Math.sin(vine.angle) * vine.speed * long;
+    }
+
+    function dropVine() {
+      hero.vine.held = false;
+      hero.lastVine = hero.vine;
+      hero.vineRest = 0.45;
+      hero.vine = null;
+    }
+
+    // Hard mode: jump off the vine, keeping the speed of the swing.
+    function letGo(push) {
+      dropVine();
+      hero.move = "air";
+      hero.vx = clamp(hero.vx + push * 2, -10.5, 10.5);
+      hero.vy = Math.max(hero.vy, 0) * 0.5 + 13.5;
+      hero.jumpAsked = 0;
+      hero.stretch = 0.2;
+      playTone(330, 700, 0.14, 0.14, 0);
+      playNoise(0.14, 0.07, 900, 2000, 0);
+    }
+
+    // Vines nobody is holding sway in the breeze.
+    function swayVines(dt) {
+      for (const vine of level.vines) {
+        if (vine.held) continue;
+        const breeze = Math.sin(clock * 0.9 + vine.wind) * 0.12;
+        vine.speed += (-9 * vine.angle - 1.4 * vine.speed + breeze) * dt;
+        vine.angle += vine.speed * dt;
+      }
+    }
+
+    // ---- Getting hurt ----
+    function hurt(how) {
+      if (how !== "fall" && hero.safeTime > 0) return;            // he has only just been hurt
+      run.hearts -= 1;
+      showHearts();
+      shake = 1;
+      hero.safeTime = 1.4;
+      playTone(420, 120, 0.25, 0.2, 0, "triangle");
+      burst(hero.x, hero.y + 0.5, 10, ["#ffffff", "#ffd23f"], 6);
+
+      if (run.hearts <= 0) {
+        rideBubbleTo(run.bowl);                                   // out of hearts: back to the last fire he lit
+      } else if (how === "fall") {
+        rideBubbleTo(hero.safeSpot);                              // back to where he jumped from
+      } else {
+        hero.vy = 13;                                             // thorns and beetles knock him up and back
+        hero.vx = -hero.facing * 5;
+        hero.steerLock = 0.22;
+        hero.onGround = false;
+      }
+    }
+
+    // A bubble carries him back, so there is never a "game over" screen.
+    function rideBubbleTo(place) {
+      const far = Math.hypot(place.x - hero.x, place.y - hero.y);         // hypot = straight-line distance
+      if (hero.vine) dropVine();
+      hero.move = "bubble";
+      hero.ride = { fromX: hero.x, fromY: hero.y, toX: place.x, toY: place.y, share: 0, seconds: clamp(far / 12, 0.9, 2.2) };
+      hero.vx = 0;
+      hero.vy = 0;
+      hero.turn = 0;
+      playTone(200, 700, 0.35, 0.1, 0.1);
+    }
+
+    function rideBubble(dt) {
+      const ride = hero.ride;
+      ride.share = Math.min(1, ride.share + dt / ride.seconds);
+      const s = ride.share * ride.share * (3 - 2 * ride.share);           // starts and stops gently
+      hero.x = mix(ride.fromX, ride.toX, s);
+      hero.y = mix(ride.fromY, ride.toY, s) + Math.sin(s * Math.PI) * 1.5;
+      hero.turn += dt * 2;
+      if (ride.share < 1) return;
+      hero.move = "ground";                                               // pop!
+      hero.onGround = true;
+      hero.ride = null;
+      hero.turn = 0;
+      hero.lastWallJump = 0;
+      hero.safeTime = 1;
+      if (run.hearts <= 0) {
+        run.hearts = HEARTS;
+        showHearts();
+      }
+      burst(hero.x, hero.y + 0.5, 12, ["#ffffff", "#c9f3ff"], 4);
+      playTone(500, 1100, 0.07, 0.16, 0);
+    }
+
+    // ====================================================================
+    // EASY MODE. The monkey plays by himself and you tell him when.
+    //
+    // level.route is a list of places: floors, walls, vines and the golden
+    // banana. hero.spot is the last one he reached. If he can run to the next
+    // one, he does. If he can't, he waits for a tap, and then he leaps.
+    // ====================================================================
+    function followRoute(dt) {
+      hero.tapped = Math.max(0, hero.tapped - dt);
+      hero.vineRest = Math.max(0, hero.vineRest - dt);
+      const here = level.route[hero.spot];
+      const next = level.route[hero.spot + 1];
+
+      if (hero.move === "leap") {
+        moveLeap(dt);
+      } else if (hero.move === "vine") {
+        // He keeps himself swinging: push the way the vine is going, until it is high enough.
+        const vine = hero.vine;
+        const high = Math.hypot(vine.angle, vine.speed / 2.6);            // how high this swing will get
+        swing(dt, high < 0.5 ? (vine.speed >= 0 ? 1 : -1) : 0);
+        hero.waiting += dt;
+        if (hero.tapped > 0 && hero.waiting > 0.3) startLeap(next);
+      } else if (hero.move === "wall") {
+        hero.waiting += dt;
+        if (hero.tapped > 0) startLeap(next);
+      } else if (here.runs) {
+        runTo(next, dt);
+      } else {
+        // The end of the floor. Wait here for a tap.
+        hero.vx = 0;
+        fall(dt, GRAVITY, FALL_LIMIT);
+        hero.facing = next.x >= hero.x ? 1 : -1;
+        hero.move = hero.onGround ? "ground" : "air";
+        if (hero.onGround) hero.waiting += dt;
+        if (hero.onGround && hero.tapped > 0) startLeap(next);
+      }
+    }
+
+    // Run along the floor to a spot. He hops up single steps by himself.
+    function runTo(spot, dt) {
+      const way = spot.x > hero.x ? 1 : -1;
+      hero.facing = way;
+      hero.waiting = 0;
+      if (Math.abs(spot.x - hero.x) <= RUN_SPEED * dt) {
+        hero.x = spot.x;
+        hero.spot += 1;
+        return;
+      }
+      const ahead = Math.floor(hero.x + way * (HALF + 0.3));
+      if (hero.onGround && solid(ahead, Math.floor(hero.y + 0.1))) {
+        hero.vy = 11;                                                     // a step: hop up it
+        hero.onGround = false;
+        playTone(300, 480, 0.09, 0.07, 0);
+      }
+      hero.vx = way * RUN_SPEED * 0.86;
+      fall(dt, GRAVITY, FALL_LIMIT);
+      hero.move = hero.onGround ? "ground" : "air";
+    }
+
+    // Work out a leap. If you know how high it must go, you know the speed he
+    // has to push off with and how long he will be in the air. Then the
+    // sideways speed is just distance ÷ time, and he can't miss.
+    function planLeap(fromX, fromY, toX, toY) {
+      const across = Math.abs(toX - fromX);
+      const top = Math.max(fromY, toY) + 0.9 + across * 0.08;             // the highest point of the leap
+      const upSpeed = Math.sqrt(2 * LEAP_PULL * (top - fromY));
+      const seconds = upSpeed / LEAP_PULL + Math.sqrt(2 * (top - toY) / LEAP_PULL);   // going up + coming down
+      return { fromX: fromX, fromY: fromY, toX: toX, toY: toY, upSpeed: upSpeed, seconds: seconds, time: 0, flips: across > 3.5 ? 1 : 0 };
+    }
+
+    // Where a leap has got to after `time` seconds.
+    function leapPoint(leap, time) {
+      return {
+        x: mix(leap.fromX, leap.toX, time / leap.seconds),
+        y: leap.fromY + leap.upSpeed * time - LEAP_PULL * time * time / 2,
+      };
+    }
+
+    function startLeap(spot) {
+      if (hero.vine) dropVine();
+      hero.leap = planLeap(hero.x, hero.y, spot.x, spot.y);
+      hero.move = "leap";
+      hero.onGround = false;
+      hero.tapped = 0;
+      hero.waiting = 0;
+      hero.turn = 0;
+      hero.stretch = 0.24;
+      if (Math.abs(spot.x - hero.x) > 0.2) hero.facing = spot.x > hero.x ? 1 : -1;
+      dust(hero.x, hero.y, 5);
+      playTone(320, 760, 0.2, 0.16, 0);
+      playNoise(0.25, 0.07, 700, 2200, 0);
+    }
+
+    function moveLeap(dt) {
+      const leap = hero.leap;
+      leap.time = Math.min(leap.seconds, leap.time + dt);
+      const at = leapPoint(leap, leap.time);
+      hero.x = at.x;
+      hero.y = at.y;
+      hero.vx = (leap.toX - leap.fromX) / leap.seconds;
+      hero.vy = leap.upSpeed - LEAP_PULL * leap.time;
+      const share = leap.time / leap.seconds;
+      hero.turn = leap.flips * Math.PI * 2 * clamp((share - 0.15) / 0.65, 0, 1);      // one somersault in the middle of a long leap
+      if (share < 1) return;
+
+      // He's there.
+      const spot = level.route[hero.spot + 1];
+      hero.spot += 1;
+      hero.leap = null;
+      hero.turn = 0;
+      hero.waiting = 0;
+      if (spot.kind === "vine") {
+        spot.vine.angle = 0;
+        spot.vine.speed = 0;
+        holdVine(spot.vine, spot.vine.length);
+      } else if (spot.kind === "wall") {
+        hero.move = "wall";
+        hero.wall = spot.side;
+        hero.facing = spot.side;
+        hero.vx = 0;
+        hero.vy = 0;
+        hero.stretch = -0.12;
+        dust(hero.x + spot.side * HALF, hero.y + 0.4, 5);
+        playNoise(0.08, 0.1, 1500, 700, 0);
+      } else if (spot.kind === "floor") {
+        const impact = -hero.vy;
+        hero.move = "ground";
+        hero.onGround = true;
+        hero.vy = 0;
+        land(Math.max(impact, 6));
+      }
+    }
+
+    // A tap in easy mode. It always does something.
+    function tap(x, y) {
+      idleTime = 0;
+      hero.tapped = 0.4;                                                  // if he is nearly at an edge, he will leap as soon as he gets there
+      burst(x, y, 5, ["#ffffff", "#ffe39a"], 3);
+      playTone(400, 640, 0.07, 0.05, 0);
+      if (hero.move === "cheer") {
+        burst(x, y, 10, COLORS, 5);
+      } else if (hero.move === "ground" && hero.onGround && level.route[hero.spot].runs && !nearEdge()) {
+        hero.vy = 12;                                                     // running along: a little hop for joy
+        hero.onGround = false;
+        hero.stretch = 0.18;
+        hero.tapped = 0;
+        playTone(340, 620, 0.12, 0.12, 0);
+      }
+    }
+
+    // Is the next place he has to leap from less than about two blocks away?
+    function nearEdge() {
+      let i = hero.spot;
+      while (level.route[i].runs) i += 1;                                 // skip along to the end of this stretch of floor
+      return Math.abs(level.route[i].x - hero.x) < 2.2;
+    }
+
+    // ====================================================================
+    // THINGS IN THE TEMPLE (both modes)
+    // ====================================================================
+    function touchThings() {
+      if (hero.move === "bubble" || hero.move === "cheer") return;
+      const middleY = hero.y + 0.5;
+
+      for (const banana of level.bananas) {
+        if (!banana.taken && Math.hypot(banana.x - hero.x, banana.y - middleY) < 0.85) takeBanana(banana);
+      }
+
+      for (const bowl of level.bowls) {
+        if (!bowl.lit && Math.abs(bowl.x - hero.x) < 0.8 && Math.abs(bowl.y - hero.y) < 1.6) lightBowl(bowl);
+      }
+
+      for (const beetle of level.beetles) {
+        if (!beetle.gone && beetle.flat === 0) meetBeetle(beetle);
+      }
+
+      if (mode === "hard" && tileAt(Math.floor(hero.x), Math.floor(hero.y + 0.1)) === "^" && hero.y - Math.floor(hero.y) < 0.5) {
+        hurt("thorns");
+      }
+
+      if (Math.hypot(level.goal.x - hero.x, level.goal.y - middleY) < 1) win();
+    }
+
+    function takeBanana(banana) {
+      banana.taken = true;
+      run.bananas += 1;
+      showCount(true);
+      // Bananas picked up quickly one after another climb the scale.
+      noteStep = clock - noteTime < 1.3 ? noteStep + 1 : 0;
+      noteTime = clock;
+      playNote(SCALE[noteStep % SCALE.length], 0);                        // % wraps round at the end of the list
+      burst(banana.x, banana.y, 6, ["#ffe066", "#fff6c9"], 3);
+    }
+
+    // Light a fire bowl. In hard mode, this is where he comes back to.
+    function lightBowl(bowl) {
+      bowl.lit = true;
+      bowl.flare = 1;
+      run.bowl = { x: bowl.x, y: bowl.y };
+      if (mode === "hard" && run.hearts < HEARTS) {
+        run.hearts += 1;                                                  // and it gives him one heart back
+        showHearts();
+      }
+      burst(bowl.x, bowl.y + 1.1, 14, ["#ffd23f", "#ff9f1c", "#fff1b8"], 5);
+      playNoise(0.4, 0.13, 400, 1600, 0);
+      playNote(392, 0.05);
+      playNote(523, 0.15);
+      playNote(784, 0.25);
+    }
+
+    function meetBeetle(beetle) {
+      const across = Math.abs(beetle.x - hero.x);
+      const above = hero.y - beetle.y;
+      if (mode === "easy") {
+        // A friend: it gives a happy little jump as he goes by.
+        if (across < 1.3 && Math.abs(above) < 1.5 && !beetle.greeted) {
+          beetle.greeted = true;
+          beetle.hop = 0.5;
+          puff("❤️", beetle.x, beetle.y + 0.9);
+          playTone(700, 1050, 0.1, 0.1, 0);
+          playTone(700, 1200, 0.1, 0.1, 0.12);
+        }
+        return;
+      }
+      if (across > 0.66 || above > 0.6 || above < -0.8) return;           // not touching
+      if (hero.vy < 0 && above > 0.12) {
+        beetle.flat = 0.4;                                                // landed on it: squash!
+        hero.vy = jumpHeld() ? 17.5 : 11;                                 // hold jump to bounce high
+        hero.stretch = 0.2;
+        hero.lastWallJump = 0;
+        shake = 0.4;
+        burst(beetle.x, beetle.y + 0.3, 10, ["#8d6bd1", "#c9b3ff", "#ffffff"], 5);
+        playTone(500, 180, 0.09, 0.2, 0, "triangle");
+        playTone(260, 700, 0.12, 0.14, 0.07);
+      } else {
+        hurt("beetle");
+      }
+    }
+
+    function moveBeetles(dt) {
+      for (const beetle of level.beetles) {
+        if (beetle.gone) continue;
+        if (beetle.flat > 0) {
+          beetle.flat -= dt;
+          if (beetle.flat <= 0) beetle.gone = true;
+          continue;
+        }
+        beetle.hop = Math.max(0, (beetle.hop || 0) - dt);
+        beetle.x += beetle.facing * BEETLE_SPEED * dt;
+        if (beetle.x < beetle.from) { beetle.x = beetle.from; beetle.facing = 1; }
+        if (beetle.x > beetle.to) { beetle.x = beetle.to; beetle.facing = -1; }
+      }
+    }
+
+    // He has the golden banana!
+    function win() {
+      hero.move = "cheer";
+      hero.vx = 0;
+      hero.turn = 0;
+      hero.leap = null;
+      hero.safeTime = 0;                                                  // no blinking at the party
+      run.finished = true;
+      partyTime = PARTY_SECONDS;
+      shake = 0.5;
+      burst(level.goal.x, level.goal.y, 40, COLORS, 9);
+      playTone(196, 98, 1.2, 0.3, 0, "triangle");                         // a big gong...
+      playTune([523, 659, 784, 1047, 784, 1047, 1319], 0.25);             // ...and a fanfare
+      if (mode === "hard") {
+        const best = loadNumber(SAVE_BEST_TIME);
+        run.record = best === 0 || run.time < best;
+        if (run.record) save(SAVE_BEST_TIME, run.time.toFixed(2));
+        if (run.bananas > loadNumber(SAVE_BEST_BANANAS)) save(SAVE_BEST_BANANAS, run.bananas);
+      } else {
+        save(SAVE_STARS, Math.floor(loadNumber(SAVE_STARS)) + 1);
+      }
+    }
+
+    // ====================================================================
+    // SHORT-LIVED BITS. They use world positions too, so they stay put while
+    // the camera moves.
+    // ====================================================================
+    function burst(x, y, howMany, colors, speed) {
+      for (let i = 0; i < howMany; i++) {
+        const angle = Math.random() * Math.PI * 2;                        // a random direction (a full circle is 2 × pi)
+        const fast = speed * (0.3 + Math.random() * 0.7);
+        bits.push({
+          x: x, y: y, vx: Math.cos(angle) * fast, vy: Math.sin(angle) * fast + 2,
+          pull: 9, size: 0.06 + Math.random() * 0.09, color: pick(colors), emoji: null, round: false, life: 1, fade: 1.2,
+        });
+      }
+    }
+
+    // Little clouds under his feet.
+    function dust(x, y, howMany) {
+      for (let i = 0; i < howMany; i++) {
+        bits.push({
+          x: x + (Math.random() - 0.5) * 0.4, y: y + 0.05, vx: (Math.random() - 0.5) * 2.4, vy: Math.random() * 1.2,
+          pull: 0.5, size: 0.1 + Math.random() * 0.12, color: "rgba(240, 228, 200, 0.7)", emoji: null, round: true, life: 0.7, fade: 1.8,
+        });
+      }
+    }
+
+    // Leaves shaken off a vine.
+    function leaves(x, y, howMany) {
+      for (let i = 0; i < howMany; i++) {
+        bits.push({
+          x: x + (Math.random() - 0.5) * 0.5, y: y + Math.random() * 0.6, vx: (Math.random() - 0.5) * 2, vy: Math.random() * 1.5,
+          pull: 2.5, size: 0.09 + Math.random() * 0.06, color: pick(["#6cc24a", "#3f9f46", "#a6e063"]), emoji: null, round: false, life: 1, fade: 0.7,
+        });
+      }
+    }
+
+    // One emoji that floats upward and fades.
+    function puff(emoji, x, y) {
+      bits.push({ x: x, y: y, vx: 0, vy: 1.4, pull: 0, size: 0.6, color: null, emoji: emoji, round: false, life: 1, fade: 0.9 });
+    }
+
+    function moveBits(dt) {
+      for (const bit of bits) {
+        bit.x += bit.vx * dt;
+        bit.y += bit.vy * dt;
+        bit.vy -= bit.pull * dt;
+        bit.life -= bit.fade * dt;
+      }
+      bits = bits.filter((bit) => bit.life > 0);                          // like a Python list comprehension: [b for b in bits if b.life > 0]
+    }
+
+    // ====================================================================
+    // SOUND. Made from scratch with the Web Audio API: no sound files.
+    // An oscillator makes a tone; a gain node is its volume knob. Every
+    // sound can start `delay` seconds from now, because the sound system
+    // has its own clock and notes can be lined up ahead of time.
+    // ====================================================================
+
+    // A tone that slides from one pitch to another. `wave` is the kind of
+    // tone: leave it out for "sine", which is smooth.
+    function playTone(fromPitch, toPitch, seconds, loudness, delay, wave) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();                      // phones put sound to sleep when you switch apps
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = wave || "sine";                                         // "a || b" means: use a, but if a is missing, use b
+      tone.frequency.setValueAtTime(fromPitch, start);
+      tone.frequency.exponentialRampToValueAtTime(toPitch, start + seconds);
+      volume.gain.setValueAtTime(loudness, start);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + seconds);   // fade out
+      tone.connect(volume);
+      volume.connect(audio.destination);                                  // destination = the speakers
+      tone.start(start);
+      tone.stop(start + seconds + 0.02);
+    }
+
+    // A bell-like note.
+    function playNote(pitch, delay) {
+      playTone(pitch, pitch, 0.32, 0.19, delay);
+    }
+
+    // Play a list of notes one after another, 0.13 seconds apart.
+    function playTune(pitches, delay) {
+      for (let i = 0; i < pitches.length; i++) playNote(pitches[i], delay + i * 0.13);
+    }
+
+    // A rush of air, a thud or a rustle: random noise through a filter that
+    // only lets sounds near one pitch through, and slides from one pitch to another.
+    function playNoise(seconds, loudness, fromPitch, toPitch, delay) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();
+      if (!hiss) {
+        hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+        const samples = hiss.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      }
+      const start = audio.currentTime + delay;
+      const noise = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const volume = audio.createGain();
+      noise.buffer = hiss;
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(fromPitch, start);
+      filter.frequency.exponentialRampToValueAtTime(toPitch, start + seconds);
+      volume.gain.setValueAtTime(loudness * 2.5, start);                  // the filter takes most of the noise away, so start louder
+      volume.gain.exponentialRampToValueAtTime(0.001, start + seconds);
+      noise.connect(filter);
+      filter.connect(volume);
+      volume.connect(audio.destination);
+      noise.start(start, Math.random() * 0.4);
+      noise.stop(start + seconds + 0.02);
+    }
+
+    // ====================================================================
+    // THE GAME LOOP. The browser calls frame() just before every screen
+    // refresh. Each time, we update the world a tiny bit, then redraw it.
+    // ====================================================================
+    function frame(now) {
+      // dt = seconds since the last frame. Multiplying every movement by dt
+      // makes the game run at the same speed on a 60Hz iPad and a 480Hz monitor.
+      // The cap (0.05) stops a huge jump after the tab has been in the background.
+      watchSpeed((now - lastTime) / 1000);
+      const dt = clamp((now - lastTime) / 1000, 0, 0.05);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(frame);                                       // "call me again for the next frame"
+    }
+
+    // An old phone or iPad may not manage all this drawing. If the game keeps
+    // dropping below about 27 frames a second, draw with fewer pixels: a
+    // little less sharp, but smooth, which matters more. (A steady 30 is
+    // fine. That is what an iPhone does on purpose in Low Power Mode.)
+    function watchSpeed(seconds) {
+      if (state !== "playing" || seconds > 0.25) return;                  // (a very long gap is just someone coming back from another app)
+      slowTime = Math.max(0, slowTime + (seconds > 1 / 27 ? seconds : -seconds));
+      if (slowTime < 1.5) return;
+      slowTime = 0;
+      if (sharpness <= 1) return;                                         // already as low as it goes
+      quality = Math.max(1, sharpness - 0.5);
+      resize();
+    }
+
+    // Move everything forward by dt seconds.
+    function update(dt) {
+      clock += dt;
+      idleTime += dt;
+
+      // The monkey moves in small steps. On a slow screen he would otherwise
+      // move so far between two frames that he could jump through a wall.
+      for (let left = dt; left > 0.000001; left -= STEP) {
+        const step = Math.min(left, STEP);
+        swayVines(step);
+        if (state !== "playing") continue;                                // everything else holds still behind the start screen
+        moveBeetles(step);
+        moveHero(step);
+        touchThings();
+        if (!run.finished) run.time += step;
+      }
+
+      for (const bowl of level.bowls) bowl.flare = Math.max(0, bowl.flare - dt * 1.5);
+      shake = Math.max(0, shake - dt * 4);
+      animateHero(dt);
+      moveBits(dt);
+      moveCamera(dt);
+      if (mode === "hard" && state === "playing") clockLabel.textContent = showTime(run.time);
+
+      if (hero.move === "cheer" && state === "playing") {
+        partyTime -= dt;
+        if (Math.random() < dt * 5) {
+          burst(hero.x + (Math.random() - 0.5) * 8, hero.y + 1 + Math.random() * 4, 14, COLORS, 6);
+        }
+        if (partyTime <= 0) showStartScreen();
+      }
+    }
+
+    function moveHero(dt) {
+      if (hero.move === "bubble") rideBubble(dt);
+      else if (hero.move === "cheer") cheer(dt);
+      else if (mode === "easy") followRoute(dt);
+      else playByHand(dt);
+      hero.x = clamp(hero.x, HALF, level.columns.length - HALF);
+    }
+
+    // At the party: down to the ground, then jump for joy.
+    function cheer(dt) {
+      hero.vx = 0;
+      fall(dt, GRAVITY * 0.7, FALL_LIMIT);
+      if (hero.onGround && partyTime > 0.6) {
+        hero.vy = 8;
+        hero.onGround = false;
+      }
+    }
+
+    // ====================================================================
+    // THE CAMERA
+    // ====================================================================
+
+    // The nearest place to x where the camera doesn't see past either end of the level.
+    function cameraLimit(x) {
+      const half = width / unit / 2;                                      // half of what fits across the screen, in blocks
+      if (half * 2 >= level.columns.length) return level.columns.length / 2;
+      return clamp(x, half, level.columns.length - half);
+    }
+
+    function moveCamera(dt) {
+      let aimX = hero.x;
+      let lead = hero.facing * 1.8;                                       // look a little way ahead of him
+      let floor = camera.floor;                                           // the height the camera thinks he is standing at
+
+      if (hero.move === "vine") {
+        aimX = hero.vine.x;                                               // follow the vine, not every swing of the monkey
+        lead = 2;
+        floor = hero.vine.top - hero.vine.length - HANG;
+      } else if (hero.move === "leap") {
+        aimX = hero.x + hero.vx / GLIDE;
+        floor = hero.leap.toY;                                            // start moving to where he will land
+      } else if (hero.move === "air") {
+        // An ordinary jump doesn't move the camera up and down. A big one, or a fall, does.
+        aimX = hero.x + hero.vx / GLIDE;
+        if (hero.y < floor) floor = hero.y + Math.min(0, hero.vy) / GLIDE;
+        else if (hero.y > floor + 2.6) floor = hero.y - 2.6;
+      } else {
+        aimX = hero.x + hero.vx / GLIDE;                                  // a gliding camera trails by speed / GLIDE, so aim that much further ahead
+        floor = hero.y;
+      }
+
+      // Easy mode: while he waits, make sure the place he will leap to is in view.
+      if (mode === "easy" && hero.waiting > 0 && hero.spot + 1 < level.route.length) {
+        const next = level.route[hero.spot + 1];
+        lead = clamp((next.x - aimX) * 0.55, -3, 3);
+        floor = mix(floor, next.y, 0.3);
+      }
+
+      camera.floor = floor;
+      camera.lead += (lead - camera.lead) * ease(2.5, dt);
+      // Whatever it is aiming at, it must never lose the monkey off the side of a narrow screen.
+      const reach = Math.max(1, width / unit / 2 - 1.7);
+      const lookAt = clamp(aimX + camera.lead, hero.x - reach, hero.x + reach);
+      camera.x += (lookAt - camera.x) * ease(GLIDE, dt);
+      // On a phone held upright, the start screen moves him down to where the buttons don't cover him.
+      const above = state === "start" && height > width ? height / unit * 0.27 : 1.5;
+      camera.y += (floor + above - camera.y) * ease(GLIDE, dt);
+      camera.x = cameraLimit(camera.x);
+      outdoors += ((roomAt(hero.x).inside ? 0 : 1) - outdoors) * ease(3, dt);
+    }
+
+    // ====================================================================
+    // DRAWING. Draw everything again from scratch, back to front: things
+    // drawn later cover things drawn earlier.
+    // ====================================================================
+    function draw() {
+      // Where is world (0, 0) on the screen? Rounded to a whole real pixel,
+      // so the painted temple stays crisp.
+      const wobbleX = Math.sin(clock * 71) * shake * shake * 7;
+      const wobbleY = Math.cos(clock * 83) * shake * shake * 7;
+      originX = Math.round((width / 2 - camera.x * unit + wobbleX) * sharpness) / sharpness;
+      originY = Math.round((height / 2 + camera.y * unit + wobbleY) * sharpness) / sharpness;
+
+      if (!walledIn()) drawDistance();
+      drawSunbeams();
+      drawTemple();
+      for (const vine of level.vines) drawVine(vine);
+      for (const torch of level.torches) if (inView(torch.x, torch.y)) drawFlame(torch.x, torch.y + 0.18, 0.34, torch.x);
+      for (const bowl of level.bowls) if (bowl.lit && inView(bowl.x, bowl.y)) drawFlame(bowl.x, bowl.y + 0.92, 0.55 + bowl.flare * 0.5, bowl.x);
+      for (const banana of level.bananas) if (!banana.taken && inView(banana.x, banana.y)) drawBanana(banana);
+      drawGoal();
+      for (const beetle of level.beetles) if (!beetle.gone && inView(beetle.x, beetle.y)) drawBeetle(beetle);
+      drawMonkey();
+      drawBits();
+      drawDarkness();
+      drawGlows();
+      drawFireflies();
+      drawFrontLeaves();
+      drawHint();
+    }
+
+    // Is this world position on the screen, or within two blocks of it?
+    function inView(x, y) {
+      const sx = screenX(x);
+      const sy = screenY(y);
+      const edgeRoom = unit * 2;
+      return sx > -edgeRoom && sx < width + edgeRoom && sy > -edgeRoom && sy < height + edgeRoom;
+    }
+
+    // A filled circle.
+    function dot(pen, x, y, r) {
+      pen.beginPath();
+      pen.arc(x, y, r, 0, Math.PI * 2);                                   // arc all the way round = a circle
+      pen.fill();
+    }
+
+    // A filled oval. `turn` is how far to rotate it, in radians.
+    function oval(pen, x, y, rx, ry, turn) {
+      pen.beginPath();
+      pen.ellipse(x, y, rx, ry, turn || 0, 0, Math.PI * 2);
+      pen.fill();
+    }
+
+    // A canvas that is never shown. We paint things on it once, then copy the
+    // finished picture to the screen as often as we like, which is much faster.
+    function hiddenCanvas(w, h) {
+      const page = document.createElement("canvas");
+      page.width = Math.max(1, Math.round(w));
+      page.height = Math.max(1, Math.round(h));
+      return page;
+    }
+
+    // ---------------------------------------------------- THE FAR DISTANCE
+
+    // How far up the climb the camera is: 0 at the bottom, 1 at the golden banana.
+    function climbed() {
+      return clamp((camera.y - level.start.y) / (level.goal.y - level.start.y), 0, 1);
+    }
+
+    // Is the whole screen covered by temple walls? Then nobody can see the
+    // view outside, and we save the time it takes to draw it.
+    function walledIn() {
+      const left = Math.floor(-originX / unit);
+      const right = Math.floor((width - originX) / unit);
+      const low = Math.floor((originY - height) / unit);
+      const high = Math.floor(originY / unit);
+      for (let col = left; col <= right; col++) {
+        for (let row = low; row <= high; row++) {
+          if (!solid(col, row) && (!isIndoors(col, row) || tileAt(col, row) === "w")) return false;
+        }
+      }
+      return true;
+    }
+
+    // Everything beyond the temple. We draw the scenery first and slip the sky
+    // in BEHIND it afterwards ("destination-over"). That way we can tint just
+    // the scenery with evening light while the canvas has nothing else on it.
+    function drawDistance() {
+      const share = climbed();                                            // it turns from a misty morning to a golden evening as he climbs
+      ctx.clearRect(0, 0, width, height);
+      for (const layer of layers) drawLayer(layer);
+      const evening = share * share * 0.55;                               // (share * share: evening comes slowly at first, then quickly)
+      if (evening > 0.02) {
+        ctx.globalCompositeOperation = "source-atop";                     // color only what is already drawn
+        ctx.fillStyle = "rgba(222, 132, 142, " + evening + ")";
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      ctx.globalCompositeOperation = "destination-over";                  // from here on, the first thing drawn is in front
+      const size = Math.max(width, height);
+      const x = width * 0.72;
+      const y = height * mix(0.2, 0.3, share);
+      ctx.fillStyle = "#fffbe8";
+      dot(ctx, x, y, Math.min(width, height) * 0.055);                    // the sun...
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(glows.sun, x - size * 0.4, y - size * 0.4, size * 0.8, size * 0.8);   // ...its glow...
+      ctx.globalAlpha = 1;
+      const sky = ctx.createLinearGradient(0, 0, 0, height);              // ...and the sky behind it
+      sky.addColorStop(0, mixColor([70, 164, 176], [66, 92, 168], share));
+      sky.addColorStop(0.5, mixColor([176, 224, 200], [255, 168, 130], share));
+      sky.addColorStop(0.85, mixColor([240, 246, 208], [255, 226, 160], share));
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = "source-over";                       // back to normal: new things go on top
+    }
+
+    // Layers of scenery. Far-away things slide past more slowly than near
+    // things, and that is what makes a flat picture look deep (it's called
+    // parallax). `depth` says how much of the camera's movement a layer
+    // follows. Each layer is painted once, on a strip that joins up with itself.
+    //   wide, tall: the size of the strip, in blocks    lift: how high its bottom edge sits
+    //   under: the color below the strip                detail: 1 = as sharp as the screen. Less looks far away, and is quicker.
+    const layers = [
+      { depth: 0.05, wide: 44, tall: 11, lift: -2.5, detail: 0.4, under: "#cfe8da", paint: paintMountains },
+      { depth: 0.11, wide: 36, tall: 6, lift: -3.6, detail: 0.4, under: "#6fb098", paint: paintFarJungle },
+      { depth: 0.24, wide: 32, tall: 7, lift: -5.2, detail: 0.5, under: "#3f8a70", paint: paintNearJungle },
+      { depth: 0.48, wide: 38, tall: 17, lift: -7, detail: 0.6, under: "#1f594b", paint: paintBigTrees },
+    ];
+
+    function drawLayer(layer) {
+      const pixels = clamp(Math.round(unit * sharpness * layer.detail), 16, 64);       // how many pixels to paint for each block
+      if (!layer.picture || Math.abs(pixels / layer.pixels - 1) > 0.3) {               // not painted yet, or the screen has changed a lot
+        layer.pixels = pixels;
+        layer.picture = hiddenCanvas(layer.wide * pixels, layer.tall * pixels);
+        const pen = layer.picture.getContext("2d");
+        pen.setTransform(pixels, 0, 0, -pixels, 0, layer.picture.height);              // so the painters can work in blocks, with y going up
+        layer.paint(pen, layer.wide, layer.tall);
+      }
+      const w = layer.wide * unit;
+      const h = layer.tall * unit;
+      const rise = (camera.y - level.start.y) * layer.depth;
+      const top = height * 0.56 - (layer.lift + layer.tall - rise) * unit;
+      if (top > height) return;
+      let x = (-camera.x * layer.depth * unit) % w;                       // % keeps the start within one strip of the left edge
+      if (x > 0) x -= w;
+      if (top + h > 0) {
+        for (; x < width; x += w) ctx.drawImage(layer.picture, x, top, w + 1, h);
+      }
+      if (top + h < height) {
+        ctx.fillStyle = layer.under;
+        ctx.fillRect(0, top + h - 1, width, height - top - h + 1);
+      }
+    }
+
+    // Paint something three times, so whatever hangs off one end of a strip comes back at the other.
+    function wrapped(pen, wide, paint) {
+      for (const shift of [-wide, 0, wide]) {
+        pen.save();
+        pen.translate(shift, 0);
+        paint();
+        pen.restore();
+      }
+    }
+
+    function paintMountains(pen, wide) {
+      // Three rows of mountains, each a little nearer and darker. They fade into mist lower down.
+      const rows = [["#b9dccd", 6.2, 4.4, 5, 11], ["#a5d1c0", 4.4, 3, 9, 14], ["#93c6b3", 2.9, 1.9, 13, 17]];
+      rows.forEach(([color, high, jagged, seed, points], number) => {    // like Python: for number, (color, high...) in enumerate(rows)
+        const haze = pen.createLinearGradient(0, high + jagged * 0.5, 0, 0);
+        haze.addColorStop(0, color);
+        haze.addColorStop(1, "#cfe8da");
+        pen.fillStyle = haze;
+        pen.beginPath();
+        pen.moveTo(0, 0);
+        for (let i = 0; i <= points * 4; i++) {
+          // Big peaks, with smaller bumps between them.
+          const peak = hash(Math.floor(i / 4) % points, seed, 0);
+          const next = hash((Math.floor(i / 4) + 1) % points, seed, 0);
+          const bump = (hash(i % (points * 4), seed, 1) - 0.5) * 0.45;
+          pen.lineTo(i * wide / (points * 4), high + (mix(peak, next, (i % 4) / 4) - 0.4) * jagged + bump);
+        }
+        pen.lineTo(wide, 0);
+        pen.fill();
+        if (number === 1) paintFarTemple(pen, 25);                        // between the second row and the third
+      });
+    }
+
+    // Another temple, far away, with a light at the top. (Maybe that one is level 2!)
+    function paintFarTemple(pen, x) {
+      const stone = pen.createLinearGradient(0, 9, 0, 1);
+      stone.addColorStop(0, "#84b9a5");
+      stone.addColorStop(1, "#c3e0d1");
+      for (let i = 0; i < 8; i++) {
+        const half = 5 - i * 0.57;
+        pen.fillStyle = stone;
+        pen.fillRect(x - half, 1.6 + i * 0.74, half * 2, 0.78);
+        pen.fillStyle = "rgba(255, 255, 255, 0.28)";                      // light along the top of each step
+        pen.fillRect(x - half, 2.28 + i * 0.74, half * 2, 0.09);
+      }
+      pen.fillStyle = "rgba(255, 255, 255, 0.2)";                         // the stairs up the middle
+      pen.beginPath();
+      pen.moveTo(x - 0.95, 1.6);
+      pen.lineTo(x + 0.95, 1.6);
+      pen.lineTo(x + 0.4, 7.5);
+      pen.lineTo(x - 0.4, 7.5);
+      pen.fill();
+      pen.fillStyle = "#7fb5a0";
+      pen.fillRect(x - 0.75, 7.5, 1.5, 1);
+      pen.fillRect(x - 0.95, 8.4, 1.9, 0.22);
+      pen.fillStyle = "#fff3b8";
+      pen.fillRect(x - 0.24, 7.52, 0.48, 0.66);
+    }
+
+    // One bushy clump of leaves: a ring of small circles round a big one,
+    // light on the side where the sun is and dark on the other.
+    function paintClump(pen, x, y, r, dark, light) {
+      const color = pen.createRadialGradient(x + r * 0.45, y + r * 0.55, r * 0.1, x, y, r * 1.15);
+      color.addColorStop(0, light);
+      color.addColorStop(1, dark);
+      pen.fillStyle = color;
+      pen.beginPath();
+      pen.arc(x, y, r * 0.82, 0, Math.PI * 2);
+      for (let i = 0; i < 10; i++) {
+        const angle = i * Math.PI / 5 + r;
+        const bx = x + Math.cos(angle) * r * 0.76;
+        const by = y + Math.sin(angle) * r * 0.76;
+        const small = r * mix(0.24, 0.36, hash(i, r, 1));
+        pen.moveTo(bx + small, by);
+        pen.arc(bx, by, small, 0, Math.PI * 2);
+      }
+      pen.fill();
+    }
+
+    // A bank of treetops, back row first.
+    function paintTreetops(pen, wide, low, high, size, dark, light, seed) {
+      const count = Math.round(wide / size * 1.7);
+      const spots = [];
+      for (let i = 0; i < count; i++) {
+        spots.push({ x: (i + hash(i, seed, 1)) * wide / count, y: mix(low, high, hash(i, seed, 2)), r: size * mix(0.75, 1.25, hash(i, seed, 3)) });
+      }
+      spots.sort((a, b) => b.y - a.y);                                    // highest first, so the lower ones overlap them
+      for (const spot of spots) {
+        wrapped(pen, wide, () => {
+          pen.fillStyle = dark;
+          pen.fillRect(spot.x - spot.r * 0.8, -1, spot.r * 1.6, spot.y + 1);
+          paintClump(pen, spot.x, spot.y, spot.r, dark, light);
+        });
+      }
+    }
+
+    // A palm: a curved trunk and a fan of drooping leaves.
+    function paintPalm(pen, x, y, high, color) {
+      const lean = (hash(x, high, 4) - 0.5) * high * 0.35;
+      pen.strokeStyle = color;
+      pen.lineCap = "round";
+      pen.lineWidth = high * 0.045;
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.quadraticCurveTo(x, y + high * 0.6, x + lean, y + high);
+      pen.stroke();
+      pen.fillStyle = color;
+      for (let i = 0; i < 9; i++) {
+        const angle = -0.5 + i * 0.52;                                    // from right-and-down, over the top, to left-and-down
+        const long = high * mix(0.32, 0.42, hash(i, x, 5));
+        const tipX = x + lean + Math.cos(angle) * long;
+        const tipY = y + high + Math.sin(angle) * long * 0.8 - long * 0.3;
+        const midX = x + lean + Math.cos(angle) * long * 0.55;
+        const midY = y + high + Math.sin(angle) * long * 0.6 + long * 0.2;
+        pen.beginPath();
+        pen.moveTo(x + lean, y + high);
+        pen.quadraticCurveTo(midX, midY + long * 0.12, tipX, tipY);
+        pen.quadraticCurveTo(midX, midY - long * 0.12, x + lean, y + high);
+        pen.fill();
+      }
+    }
+
+    function paintFarJungle(pen, wide) {
+      paintTreetops(pen, wide, 1.8, 3.4, 0.85, "#83c0a8", "#a9dcc3", 11);
+      paintTreetops(pen, wide, 0.4, 1.8, 0.95, "#6fb098", "#98d0b5", 12);
+    }
+
+    function paintNearJungle(pen, wide) {
+      for (const x of [3, 9.5, 14, 21, 27.5]) {
+        wrapped(pen, wide, () => paintPalm(pen, x, 1.5, 3.4 + hash(x, 1, 1) * 1.3, "#4f9a7c"));
+      }
+      paintTreetops(pen, wide, 1.4, 3, 1.15, "#4a967a", "#80c8a2", 21);
+      paintTreetops(pen, wide, -0.2, 1.2, 1.2, "#3f8a70", "#69b592", 22);
+    }
+
+    // The nearest trees: tall dark trunks with leaves at the top and creepers hanging down.
+    function paintBigTrees(pen, wide) {
+      const trunks = [2.5, 8.8, 13.6, 20.5, 26, 33];
+      for (const x of trunks) {
+        const thick = mix(0.45, 0.85, hash(x, 2, 1));
+        const high = mix(11.5, 14, hash(x, 2, 2));
+        const lean = (hash(x, 2, 3) - 0.5) * 2;
+        wrapped(pen, wide, () => {
+          pen.fillStyle = "#235f50";
+          pen.beginPath();                                                // the trunk: wide at the roots, thinner higher up
+          pen.moveTo(x - thick * 2.2, 0);
+          pen.quadraticCurveTo(x - thick * 0.7, 2.5, x - thick * 0.55 + lean, high);
+          pen.lineTo(x + thick * 0.55 + lean, high);
+          pen.quadraticCurveTo(x + thick * 0.7, 2.5, x + thick * 2.2, 0);
+          pen.fill();
+          pen.fillStyle = "#2f7360";                                      // light down the sunny side
+          pen.beginPath();
+          pen.moveTo(x + thick * 0.9, 0.8);
+          pen.quadraticCurveTo(x + thick * 0.35, 3, x + thick * 0.2 + lean, high);
+          pen.lineTo(x + thick * 0.5 + lean, high);
+          pen.quadraticCurveTo(x + thick * 0.65, 3, x + thick * 1.6, 0.6);
+          pen.fill();
+          pen.strokeStyle = "#2a6a58";                                    // creepers
+          pen.lineWidth = 0.07;
+          for (let i = 0; i < 3; i++) {
+            const cx = x + lean + (hash(x, i, 6) - 0.5) * 5;
+            const cy = high - 0.4;
+            pen.beginPath();
+            pen.moveTo(cx, cy);
+            pen.quadraticCurveTo(cx + 0.3, cy - 2.5, cx - 0.1, cy - 3 - hash(x, i, 7) * 3);
+            pen.stroke();
+          }
+          for (let i = 0; i < 15; i++) {                                  // leaves, back ones first
+            const lx = x + lean + (hash(x, i, 8) - 0.5) * 6.4;
+            const ly = high + 1.1 - i * 0.14 + (hash(x, i, 9) - 0.5) * 0.9;
+            paintClump(pen, lx, ly, mix(0.7, 1.25, hash(x, i, 10)), "#215e50", i < 7 ? "#3b8a6f" : "#4aa07c");
+          }
+        });
+      }
+      paintTreetops(pen, wide, 0.4, 2.1, 1, "#1f594b", "#378069", 31);    // bushes round the roots
+    }
+
+    // Shafts of sunlight between the trees. Strongest on the jungle floor.
+    function drawSunbeams() {
+      const strength = outdoors * (1 - climbed() * 1.3);
+      if (strength <= 0.02) return;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";                           // "lighter" adds light instead of covering what's there
+      const span = 9 * unit;
+      const slide = (camera.x * 0.6 * unit) % span;
+      for (let x = -slide - span; x < width + span * 2; x += span) {
+        const number = Math.round((x + camera.x * 0.6 * unit) / span);
+        const shimmer = 0.6 + 0.4 * Math.sin(clock * 0.5 + number * 2.1);
+        ctx.globalAlpha = strength * shimmer * 0.5;
+        ctx.setTransform(sharpness, 0, -0.55 * sharpness, sharpness, x * sharpness, 0);        // lean the light over to one side
+        ctx.drawImage(glows.beam, 0, -height * 0.1, unit * (2 + hash(number, 1, 1) * 2.5), height * 1.15);
+      }
+      ctx.restore();
+    }
+
+    // ---------------------------------------------------- THE TEMPLE
+    //
+    // Hundreds of blocks with cracks, moss and grass are far too much to draw
+    // 60 times a second. So the temple is painted in squares of 8 x 8 blocks,
+    // each on its own hidden canvas, the first time it comes near the screen.
+    // After that each frame only has to copy a few finished squares.
+
+    let brush = 40;                                                       // real pixels per block in the painted squares
+    let squares = new Map();                                              // the squares we have painted: "3,-1" -> a canvas (or null if it is empty)
+    const spare = [];                                                     // canvases to use again
+
+    // Throw away every painted picture (after the window changes size, or for a new level).
+    function forgetPictures() {
+      brush = Math.min(Math.round(unit * sharpness), 128);
+      for (const page of squares.values()) putAway(page);
+      squares = new Map();
+      sprites = {};
+    }
+
+    // Keep a few old canvases to paint on again. Shrink the rest to nothing,
+    // so that phones and iPads get their memory back straight away.
+    function putAway(page) {
+      if (!page) return;
+      if (spare.length < 10) spare.push(page);
+      else page.width = page.height = 0;
+    }
+
+    function squareAt(cx, cy) {
+      const name = cx + "," + cy;
+      let page = squares.get(name);
+      if (page === undefined) page = paintSquare(cx, cy);
+      else squares.delete(name);
+      squares.set(name, page);                                            // put back at the end, so the first in the Map is always the one unused for longest
+      return page;
+    }
+
+    function drawTemple() {
+      const size = CHUNK * unit;
+      const left = Math.floor(-originX / size);
+      const right = Math.floor((width - originX) / size);
+      const low = Math.floor((originY - height) / size);
+      const high = Math.floor(originY / size);
+      for (let cx = left; cx <= right; cx++) {
+        for (let cy = low; cy <= high; cy++) {
+          const page = squareAt(cx, cy);
+          if (page) ctx.drawImage(page, screenX(cx * CHUNK), screenY((cy + 1) * CHUNK), size, size);
+        }
+      }
+
+      // Paint one more square just off the screen, so it is ready in time.
+      search:
+      for (let cx = right + 1; cx >= left - 1; cx--) {
+        for (let cy = high + 1; cy >= low - 1; cy--) {
+          if (!squares.has(cx + "," + cy)) {
+            squareAt(cx, cy);
+            break search;                                                 // one is enough for this frame
+          }
+        }
+      }
+
+      // Forget the squares we haven't used for longest.
+      const keep = (right - left + 3) * (high - low + 3) + 4;
+      for (const [name, page] of squares) {
+        if (squares.size <= keep) break;
+        putAway(page);
+        squares.delete(name);
+      }
+    }
+
+    function paintSquare(cx, cy) {
+      const col0 = cx * CHUNK;
+      const row0 = cy * CHUNK;
+      let empty = true;
+      for (let col = col0 - 1; col <= col0 + CHUNK && empty; col++) {
+        for (let row = row0 - 1; row <= row0 + CHUNK && empty; row++) {
+          if (level.columns[col] && (tileAt(col, row) !== "." || isIndoors(col, row) || ropeAt(col, row) || isFloor(col, row - 1))) empty = false;
+        }
+      }
+      if (empty) return null;
+
+      const page = spare.pop() || document.createElement("canvas");
+      page.width = CHUNK * brush;                                         // setting the size also wipes it clean
+      page.height = CHUNK * brush;
+      const pen = page.getContext("2d");
+      const s = brush;
+      // Each painter goes over the whole square before the next one starts.
+      // They go one block past its edges, because moss and grass hang over.
+      for (const paint of [paintBackWall, paintBlock, paintCarvings, paintEdges, paintThings]) {
+        for (let col = col0 - 1; col <= col0 + CHUNK; col++) {
+          if (!level.columns[col]) continue;
+          for (let row = row0 - 1; row <= row0 + CHUNK; row++) {
+            paint(pen, col, row, (col - col0) * s, (CHUNK - 1 - (row - row0)) * s, s);     // x, y = the block's top left corner
+          }
+        }
+      }
+      paintFaces(pen, col0, row0, s);
+      return page;
+    }
+
+    // Is this empty space inside the temple?
+    function isIndoors(col, row) {
+      const column = level.columns[col];
+      return Boolean(column) && column.room.inside && row >= column.room.bottom && row < column.room.top;
+    }
+
+    // How deep inside a wall is this block? 1 = right at the surface, 4 = far inside.
+    function depthOf(col, row) {
+      for (let far = 1; far < 4; far++) {
+        for (let i = -far; i <= far; i++) {
+          if (!solid(col + i, row + far) || !solid(col + i, row - far) || !solid(col + far, row + i) || !solid(col - far, row + i)) return far;
+        }
+      }
+      return 4;
+    }
+
+    // The wall behind him when he is inside: big dark bricks, with a pillar every ten blocks.
+    function paintBackWall(pen, col, row, x, y, s) {
+      if (!isIndoors(col, row) || solid(col, row)) return;
+      if (tileAt(col, row) === "w") return;                               // a window: leave a hole and see the sky
+      const brick = Math.floor((col + (row & 1)) / 2);
+      const tint = hash(brick, row, 41) * 0.35;
+      pen.fillStyle = mixColor([112, 98, 92], [84, 74, 78], tint * 2);
+      pen.fillRect(x, y, s + 1, s + 1);
+      pen.fillStyle = "rgba(30, 22, 30, 0.35)";                           // the joints between the bricks
+      pen.fillRect(x, y + s - s * 0.05, s + 1, s * 0.05);
+      if (((col + (row & 1)) & 1) === 0) pen.fillRect(x, y, s * 0.05, s);
+      pen.fillStyle = "rgba(255, 236, 200, 0.07)";
+      pen.fillRect(x, y, s + 1, s * 0.05);
+
+      if (col % 10 === 4) {                                               // a pillar
+        const shine = pen.createLinearGradient(x, 0, x + s, 0);
+        shine.addColorStop(0, "rgba(40, 30, 36, 0.55)");
+        shine.addColorStop(0.25, "rgba(176, 156, 132, 0.55)");
+        shine.addColorStop(0.7, "rgba(150, 130, 116, 0.5)");
+        shine.addColorStop(1, "rgba(30, 22, 30, 0.6)");
+        pen.fillStyle = shine;
+        pen.fillRect(x, y, s, s + 1);
+        if (row % 3 === 0) {
+          pen.fillStyle = "rgba(40, 30, 36, 0.4)";
+          pen.fillRect(x, y + s * 0.42, s, s * 0.08);
+        }
+      }
+
+      // Walls, floors and ceilings throw a soft shadow on it. That makes the room look deep.
+      const shadows = [[0, 1, 0.55, 0.9], [-1, 0, 0.4, 0.7], [1, 0, 0.4, 0.7], [0, -1, 0.3, 0.5]];   // [which way, how dark, how far]
+      for (const [dx, dy, dark, far] of shadows) {
+        if (!solid(col + dx, row + dy)) continue;
+        const fromX = dx > 0 ? x + s : x;
+        const fromY = dy > 0 ? y : y + s;
+        const shadow = pen.createLinearGradient(fromX, fromY, fromX - dx * s * far, fromY + dy * s * far);
+        shadow.addColorStop(0, "rgba(16, 10, 22, " + dark + ")");
+        shadow.addColorStop(1, "rgba(16, 10, 22, 0)");
+        pen.fillStyle = shadow;
+        pen.fillRect(x, y, s + 1, s + 1);
+      }
+
+      // A stone frame round a window.
+      pen.fillStyle = "#b9a37c";
+      if (tileAt(col, row - 1) === "w") pen.fillRect(x - s * 0.1, y + s * 0.82, s * 1.2, s * 0.18);
+      if (tileAt(col, row + 1) === "w") pen.fillRect(x - s * 0.2, y, s * 1.4, s * 0.22);
+      if (tileAt(col + 1, row) === "w") pen.fillRect(x + s * 0.86, y, s * 0.14 + 1, s + 1);
+      if (tileAt(col - 1, row) === "w") pen.fillRect(x, y, s * 0.14, s + 1);
+    }
+
+    // The average depth of the four blocks that meet at the bottom left corner
+    // of this one (open air counts as 0). Shading from corner to corner gives
+    // soft earth with no lines between the blocks.
+    function cornerDepth(col, row) {
+      let sum = 0;
+      for (const [c, r] of [[col - 1, row - 1], [col, row - 1], [col - 1, row], [col, row]]) {
+        if (solid(c, r)) sum += depthOf(c, r);
+      }
+      return clamp((sum / 4 - 0.4) / 3, 0, 1);
+    }
+
+    const STONE_LIGHT = [205, 182, 136];
+    const STONE_DARK = [62, 54, 60];
+    const EARTH_LIGHT = [146, 100, 62];
+    const EARTH_DARK = [54, 38, 36];
+
+    // One solid block: earth in the jungle, cut stone in the temple. The deeper inside a wall, the darker.
+    function paintBlock(pen, col, row, x, y, s) {
+      if (!solid(col, row)) return;
+      if (level.columns[col].room.look === "earth") {
+        const corners = [cornerDepth(col, row + 1), cornerDepth(col + 1, row + 1), cornerDepth(col, row), cornerDepth(col + 1, row)];
+        for (let i = 0; i < 4; i++) {                                     // four thin strips, each shaded from top to bottom
+          const soil = pen.createLinearGradient(0, y, 0, y + s);
+          soil.addColorStop(0, mixColor(EARTH_LIGHT, EARTH_DARK, mix(corners[0], corners[1], (i + 0.5) / 4)));
+          soil.addColorStop(1, mixColor(EARTH_LIGHT, EARTH_DARK, mix(corners[2], corners[3], (i + 0.5) / 4)));
+          pen.fillStyle = soil;
+          pen.fillRect(x + i * s / 4, y, s / 4 + 1, s + 1);
+        }
+        for (let i = 0; i < 4; i++) {                                     // pebbles and specks
+          const size = s * (0.03 + hash(col, row, i + 60) * 0.06);
+          pen.fillStyle = i % 2 === 0 ? "rgba(255, 226, 180, 0.14)" : "rgba(20, 10, 10, 0.18)";
+          oval(pen, x + s * mix(0.14, 0.86, hash(col, row, i + 50)), y + s * mix(0.14, 0.86, hash(col, row, i + 70)), size * 1.4, size, hash(col, i, 3) * 3);
+        }
+        return;
+      }
+
+      // Bricks are two blocks long, and every other row is moved over by one.
+      const shift = row & 1;
+      const brick = Math.floor((col + shift) / 2);
+      const firstHalf = ((col + shift) & 1) === 0;
+      const tint = (hash(brick, row, 1) - 0.5) * 0.22;
+      pen.fillStyle = mixColor(STONE_LIGHT, STONE_DARK, clamp(brickDepth(col, row) * 0.95 + tint + 0.08, 0, 1));
+      pen.fillRect(x, y, s + 1, s + 1);
+      pen.fillStyle = "rgba(255, 244, 214, 0.2)";                         // light along the top of the brick...
+      pen.fillRect(x, y, s + 1, s * 0.07);
+      if (firstHalf) pen.fillRect(x, y, s * 0.06, s);
+      pen.fillStyle = "rgba(38, 26, 32, 0.4)";                            // ...and a dark joint along the bottom
+      pen.fillRect(x, y + s * 0.94, s + 1, s * 0.06 + 1);
+      if (!firstHalf) pen.fillRect(x + s * 0.94, y, s * 0.06 + 1, s);
+    }
+
+    // How deep inside the wall this whole brick is: 0 at the surface, 1 far inside.
+    function brickDepth(col, row) {
+      const other = ((col + (row & 1)) & 1) === 0 ? col + 1 : col - 1;    // the other half of the same brick
+      const depth = solid(other, row) ? Math.min(depthOf(col, row), depthOf(other, row)) : depthOf(col, row);
+      return (depth - 1) / 3;
+    }
+
+    // Cracks and square spirals, carved here and there on the outer bricks.
+    function paintCarvings(pen, col, row, x, y, s) {
+      if (!solid(col, row) || level.columns[col].room.look !== "stone") return;
+      if (((col + (row & 1)) & 1) !== 0 || brickDepth(col, row) > 0.4) return;
+      const luck = hash(Math.floor((col + (row & 1)) / 2), row, 7);
+      if (luck < 0.16) {
+        pen.strokeStyle = "rgba(38, 26, 32, 0.45)";
+        pen.lineWidth = s * 0.035;
+        pen.beginPath();
+        pen.moveTo(x + s * 0.3, y + s * 0.05);
+        pen.lineTo(x + s * 0.45, y + s * 0.35);
+        pen.lineTo(x + s * 0.35, y + s * 0.55);
+        pen.lineTo(x + s * 0.55, y + s * 0.9);
+        pen.stroke();
+      } else if (luck > 0.8 && solid(col + 1, row) && solid(col, row + 1) && solid(col + 1, row + 1)) {
+        pen.strokeStyle = "rgba(60, 42, 40, 0.38)";
+        pen.lineWidth = s * 0.07;
+        pen.beginPath();
+        const points = [[0.45, 0.8], [0.45, 0.2], [1.55, 0.2], [1.55, 0.75], [0.8, 0.75], [0.8, 0.48], [1.2, 0.48]];
+        points.forEach(([px, py], i) => (i === 0 ? pen.moveTo(x + px * s, y + py * s) : pen.lineTo(x + px * s, y + py * s)));
+        pen.stroke();
+      }
+    }
+
+    // Sunlight, shade, moss and grass along the edges of the walls.
+    function paintEdges(pen, col, row, x, y, s) {
+      if (!solid(col, row)) return;
+      const inside = level.columns[col].room.inside;
+      const openAbove = !solid(col, row + 1);
+      const openBelow = !solid(col, row - 1);
+      const openRight = level.columns[col + 1] && !solid(col + 1, row);
+      const openLeft = level.columns[col - 1] && !solid(col - 1, row);
+
+      if (openRight) {                                                    // the sun is on the right
+        pen.fillStyle = "rgba(255, 236, 184, 0.4)";
+        pen.fillRect(x + s * 0.93, y, s * 0.07, s + 1);
+      }
+      if (openLeft) {
+        pen.fillStyle = "rgba(30, 18, 34, 0.3)";
+        pen.fillRect(x, y, s * 0.12, s + 1);
+      }
+      if (openBelow) {
+        const shade = pen.createLinearGradient(0, y + s * 0.4, 0, y + s);
+        shade.addColorStop(0, "rgba(24, 14, 28, 0)");
+        shade.addColorStop(1, "rgba(24, 14, 28, 0.55)");
+        pen.fillStyle = shade;
+        pen.fillRect(x, y, s + 1, s);
+        if (!inside) {                                                    // roots and creepers hanging down
+          pen.strokeStyle = "#4b7f3a";
+          pen.lineWidth = s * 0.045;
+          pen.lineCap = "round";
+          for (let i = 0; i < 3; i++) {
+            if (hash(col, row, i + 20) < 0.45) continue;
+            const rx = x + (i + 0.5) * s / 3;
+            const long = s * (0.2 + hash(col, row, i + 30) * 0.65);
+            pen.beginPath();
+            pen.moveTo(rx, y + s);
+            pen.quadraticCurveTo(rx + s * 0.08, y + s + long * 0.6, rx - s * 0.03, y + s + long);
+            pen.stroke();
+          }
+        }
+      }
+      if (!openAbove) return;
+
+      if (inside) {                                                       // indoors: worn, dusty stone with only a little moss
+        pen.fillStyle = "rgba(255, 240, 205, 0.42)";
+        pen.fillRect(x, y, s + 1, s * 0.12);
+        if (hash(col, row, 80) > 0.3) return;
+      }
+
+      // Moss with a lumpy bottom edge: dark first, then a lighter strip on top.
+      const greens = inside ? ["#4d7a46", "#6d9a58"] : ["#3f8f3f", "#77cc4d"];
+      [1, 0.55].forEach((share, layer) => {
+        pen.fillStyle = greens[layer];
+        pen.beginPath();
+        pen.moveTo(x - 1, y);
+        for (let i = 0; i < 4; i++) {
+          const drip = s * (0.16 + hash(col, row, i + layer * 9) * 0.3) * share;
+          pen.quadraticCurveTo(x + (i + 0.5) * s / 4, y + drip * 1.6, x + (i + 1) * s / 4, y + s * 0.13 * share);
+        }
+        pen.lineTo(x + s + 1, y);
+        pen.fill();
+      });
+      if (inside) return;
+      pen.fillStyle = "#b9ee7c";                                          // the very top catches the sun
+      pen.fillRect(x, y, s + 1, s * 0.05);
+
+      for (let i = 0; i < 7; i++) {                                       // blades of grass
+        const gx = x + (i + hash(col, i, 14)) * s / 7;
+        const tall = s * (0.1 + hash(col, row, i + 16) * 0.22);
+        const lean = (hash(col, i, 18) - 0.5) * s * 0.2;
+        pen.fillStyle = i % 2 === 0 ? "#77cc4d" : "#57ad45";
+        pen.beginPath();
+        pen.moveTo(gx - s * 0.035, y + 1);
+        pen.lineTo(gx + lean, y - tall);
+        pen.lineTo(gx + s * 0.035, y + 1);
+        pen.fill();
+      }
+    }
+
+    // Does the rope of a hanging plank go through this space? Returns which end of the plank it holds: -1, 1 or 0 for none.
+    function ropeAt(col, row) {
+      if (solid(col, row)) return 0;
+      for (let down = 1; down < 16; down++) {
+        const tile = tileAt(col, row - down);
+        if (tile === "#") return 0;
+        if (tile === "=") {
+          if (tileAt(col - 1, row - down) !== "=") return -1;
+          return tileAt(col + 1, row - down) !== "=" ? 1 : 0;
+        }
+      }
+      return 0;
+    }
+
+    // Everything that stands or hangs in an empty space and never moves.
+    function paintThings(pen, col, row, x, y, s) {
+      const tile = tileAt(col, row);
+
+      const rope = ropeAt(col, row);
+      if (rope !== 0) {
+        pen.strokeStyle = "#8b6b43";
+        pen.lineWidth = s * 0.06;
+        pen.beginPath();
+        pen.moveTo(x + s * (rope < 0 ? 0.18 : 0.82), y - 1);
+        pen.lineTo(x + s * (rope < 0 ? 0.18 : 0.82), y + s + s * 0.1);
+        pen.stroke();
+      }
+
+      if (tile === "=") {                                                 // a plank
+        const wood = pen.createLinearGradient(0, y, 0, y + s * 0.3);
+        wood.addColorStop(0, "#c98f55");
+        wood.addColorStop(1, "#7d4f2b");
+        pen.fillStyle = wood;
+        pen.fillRect(x, y, s + 1, s * 0.28);
+        pen.fillStyle = "rgba(255, 230, 180, 0.5)";
+        pen.fillRect(x, y, s + 1, s * 0.05);
+        pen.fillStyle = "rgba(60, 32, 16, 0.5)";
+        pen.fillRect(x + s * 0.96, y, s * 0.04 + 1, s * 0.28);
+        pen.fillRect(x + s * hash(col, row, 5) * 0.6, y + s * 0.14, s * 0.35, s * 0.025);
+        return;
+      }
+
+      if (tile === "^") {
+        if (mode === "hard") paintThorns(pen, col, row, x, y, s);
+        else paintFlowers(pen, col, row, x, y, s, 3);
+        return;
+      }
+
+      const thing = level.bowls.find((bowl) => Math.floor(bowl.x) === col && bowl.y === row);
+      if (thing) paintBowl(pen, x, y, s);
+      if (level.torches.some((torch) => Math.floor(torch.x) === col && Math.floor(torch.y) === row)) paintTorch(pen, x, y, s);
+
+      // Ferns, flowers and mushrooms here and there on the floors outside.
+      const onGround = solid(col, row - 1) && !solid(col, row) && !isIndoors(col, row);
+      if (!onGround || thing) return;
+      const luck = hash(col, row, 90);
+      if (luck < 0.26) paintFern(pen, col, x, y, s);
+      else if (luck < 0.42) paintFlowers(pen, col, row, x, y, s, 1);
+      else if (luck < 0.5) paintMushroom(pen, x, y, s);
+    }
+
+    function paintThorns(pen, col, row, x, y, s) {
+      for (let i = 0; i < 5; i++) {
+        const bx = x + (i + 0.5) * s / 5;
+        const tall = s * (0.5 + hash(col, row, i) * 0.4);
+        const lean = (hash(col, row, i + 5) - 0.5) * s * 0.35;
+        const spike = pen.createLinearGradient(0, y + s, 0, y + s - tall);
+        spike.addColorStop(0, "#3b2346");
+        spike.addColorStop(0.6, "#7d3a78");
+        spike.addColorStop(1, "#ff8fc2");
+        pen.fillStyle = spike;
+        pen.beginPath();
+        pen.moveTo(bx - s * 0.12, y + s + 1);
+        pen.quadraticCurveTo(bx - s * 0.02, y + s - tall * 0.5, bx + lean, y + s - tall);
+        pen.quadraticCurveTo(bx + s * 0.08, y + s - tall * 0.4, bx + s * 0.12, y + s + 1);
+        pen.fill();
+      }
+    }
+
+    function paintFlowers(pen, col, row, x, y, s, howMany) {
+      const petals = ["#ff7eb6", "#ffd23f", "#ffffff", "#b98cff", "#ff9d5c"];
+      for (let i = 0; i < howMany; i++) {
+        const fx = x + (i + 0.3 + hash(col, row, i + 11) * 0.4) * s / howMany;
+        const tall = s * (0.32 + hash(col, row, i + 12) * 0.32);
+        const r = s * 0.075;
+        pen.strokeStyle = "#4fa042";
+        pen.lineWidth = s * 0.045;
+        pen.beginPath();
+        pen.moveTo(fx, y + s);
+        pen.lineTo(fx, y + s - tall);
+        pen.stroke();
+        pen.fillStyle = petals[Math.floor(hash(col, row, i + 13) * petals.length)];
+        for (let p = 0; p < 5; p++) {
+          const angle = p * Math.PI * 2 / 5;
+          dot(pen, fx + Math.cos(angle) * r, y + s - tall + Math.sin(angle) * r, r * 0.85);
+        }
+        pen.fillStyle = "#ffb347";
+        dot(pen, fx, y + s - tall, r * 0.7);
+      }
+    }
+
+    function paintFern(pen, col, x, y, s) {
+      const size = s * mix(0.6, 1.05, hash(col, 1, 91));
+      pen.lineCap = "round";
+      for (let i = 0; i < 7; i++) {
+        const angle = -0.35 - i * 0.41;                                   // a fan of leaves, from right to left
+        const tipX = x + s / 2 + Math.cos(angle) * size;
+        const tipY = y + s + Math.sin(angle) * size * 0.85;
+        const midX = x + s / 2 + Math.cos(angle) * size * 0.5;
+        const midY = y + s + Math.sin(angle) * size * 0.75;
+        pen.fillStyle = i % 2 === 0 ? "#3c9447" : "#5cb653";
+        pen.beginPath();
+        pen.moveTo(x + s / 2, y + s);
+        pen.quadraticCurveTo(midX - s * 0.08, midY - s * 0.06, tipX, tipY);
+        pen.quadraticCurveTo(midX + s * 0.08, midY + s * 0.08, x + s / 2, y + s);
+        pen.fill();
+      }
+    }
+
+    function paintMushroom(pen, x, y, s) {
+      pen.fillStyle = "#f3e3c4";
+      pen.fillRect(x + s * 0.42, y + s * 0.72, s * 0.16, s * 0.3);
+      pen.fillStyle = "#e4573d";
+      pen.beginPath();
+      pen.arc(x + s * 0.5, y + s * 0.75, s * 0.24, Math.PI, 0);
+      pen.fill();
+      pen.fillStyle = "#fff3df";
+      dot(pen, x + s * 0.4, y + s * 0.65, s * 0.045);
+      dot(pen, x + s * 0.55, y + s * 0.6, s * 0.05);
+    }
+
+    function paintTorch(pen, x, y, s) {
+      pen.fillStyle = "#4a3428";
+      pen.fillRect(x + s * 0.44, y + s * 0.4, s * 0.12, s * 0.5);
+      pen.fillStyle = "#8a6a45";
+      pen.beginPath();
+      pen.moveTo(x + s * 0.32, y + s * 0.34);
+      pen.lineTo(x + s * 0.68, y + s * 0.34);
+      pen.lineTo(x + s * 0.58, y + s * 0.52);
+      pen.lineTo(x + s * 0.42, y + s * 0.52);
+      pen.fill();
+    }
+
+    // A stone stand with a bowl on top, waiting for a fire.
+    function paintBowl(pen, x, y, s) {
+      pen.fillStyle = "#a8926a";
+      pen.fillRect(x + s * 0.28, y + s * 0.86, s * 0.44, s * 0.15);
+      pen.fillRect(x + s * 0.38, y + s * 0.4, s * 0.24, s * 0.5);
+      pen.fillStyle = "#7f6c50";
+      pen.fillRect(x + s * 0.38, y + s * 0.4, s * 0.07, s * 0.5);
+      pen.fillStyle = "#c9b283";
+      pen.beginPath();
+      pen.moveTo(x + s * 0.12, y + s * 0.12);
+      pen.lineTo(x + s * 0.88, y + s * 0.12);
+      pen.quadraticCurveTo(x + s * 0.8, y + s * 0.44, x + s * 0.5, y + s * 0.44);
+      pen.quadraticCurveTo(x + s * 0.2, y + s * 0.44, x + s * 0.12, y + s * 0.12);
+      pen.fill();
+      pen.fillStyle = "#4a3a34";
+      oval(pen, x + s * 0.5, y + s * 0.13, s * 0.36, s * 0.06);
+    }
+
+    // The big stone monkey faces. They cover many blocks, so every square
+    // paints every face, and only the part that belongs to it shows.
+    function paintFaces(pen, col0, row0, s) {
+      for (const face of level.faces) {
+        const x = (face.x - col0) * s;
+        const y = (CHUNK - (face.y - row0)) * s;
+        if (x < -3 * s || x > (CHUNK + 3) * s || y < -3 * s || y > (CHUNK + 3) * s) continue;
+        // Everything twice: a dark copy a little lower, then a light copy. It looks carved.
+        for (const [shift, color, hollow] of [[0.09, "rgba(48, 32, 36, 0.75)", "rgba(48, 32, 36, 0.75)"], [0, "#cdb88c", "#6d5a4c"]]) {
+          const oy = y + shift * s;
+          pen.fillStyle = color;
+          dot(pen, x - s * 1.35, oy, s * 0.55);
+          dot(pen, x + s * 1.35, oy, s * 0.55);
+          dot(pen, x, oy, s * 1.35);
+          pen.fillStyle = hollow;
+          dot(pen, x - s * 1.35, oy, s * 0.28);
+          dot(pen, x + s * 1.35, oy, s * 0.28);
+          oval(pen, x - s * 0.45, oy - s * 0.2, s * 0.27, s * 0.33);
+          oval(pen, x + s * 0.45, oy - s * 0.2, s * 0.27, s * 0.33);
+          oval(pen, x, oy + s * 0.62, s * 0.72, s * 0.34);
+          pen.fillStyle = color;
+          oval(pen, x, oy + s * 0.5, s * 0.72, s * 0.26);
+          pen.fillStyle = hollow;
+          dot(pen, x - s * 0.13, oy + s * 0.22, s * 0.07);
+          dot(pen, x + s * 0.13, oy + s * 0.22, s * 0.07);
+        }
+      }
+    }
+
+    // ---------------------------------------------------- THINGS THAT MOVE
+
+    let sprites = {};                                                     // small pictures, painted once
+
+    // A banana with y going up and its middle at (0, 0), about one block wide.
+    function paintBananaShape(pen, light, dark) {
+      pen.fillStyle = dark;
+      pen.beginPath();
+      pen.moveTo(-0.4, 0.2);
+      pen.quadraticCurveTo(0, -0.56, 0.4, 0.2);
+      pen.quadraticCurveTo(0, -0.12, -0.4, 0.2);
+      pen.fill();
+      pen.fillStyle = light;
+      pen.beginPath();
+      pen.moveTo(-0.38, 0.21);
+      pen.quadraticCurveTo(0, -0.4, 0.38, 0.21);
+      pen.quadraticCurveTo(0, -0.12, -0.38, 0.21);
+      pen.fill();
+      pen.fillStyle = "#6b4a22";
+      oval(pen, -0.39, 0.22, 0.05, 0.05);
+      pen.fillRect(0.35, 0.18, 0.09, 0.09);
+    }
+
+    function drawBanana(banana) {
+      if (!sprites.banana) {
+        const size = Math.round(unit * sharpness);
+        sprites.banana = hiddenCanvas(size, size);
+        const pen = sprites.banana.getContext("2d");
+        pen.translate(size / 2, size / 2);
+        pen.scale(size * 0.72, -size * 0.72);
+        pen.rotate(-0.35);
+        pen.lineWidth = 0.1;
+        pen.strokeStyle = "#7a4a12";
+        pen.lineJoin = "round";
+        pen.beginPath();                                                  // a dark line round it, so it shows on any background
+        pen.moveTo(-0.4, 0.2);
+        pen.quadraticCurveTo(0, -0.56, 0.4, 0.2);
+        pen.quadraticCurveTo(0, -0.12, -0.4, 0.2);
+        pen.stroke();
+        paintBananaShape(pen, "#ffdf4d", "#f0a81c");
+      }
+      const bob = Math.sin(clock * 3 + banana.x) * 0.06;
+      const size = unit * (1 + Math.sin(clock * 3 + banana.x * 2) * 0.03);
+      ctx.drawImage(sprites.banana, screenX(banana.x) - size / 2, screenY(banana.y + bob) - size / 2, size, size);
+    }
+
+    // The golden banana, with turning rays of light.
+    function drawGoal() {
+      const goal = level.goal;
+      const held = run.finished;
+      if (!inView(goal.x, goal.y)) return;
+      const x = held ? screenX(hero.x) : screenX(goal.x);
+      const y = held ? screenY(hero.y + 1.5) : screenY(goal.y + Math.sin(clock * 2) * 0.1);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalCompositeOperation = "lighter";
+      const rays = ctx.createRadialGradient(0, 0, 0, 0, 0, unit * 3);
+      rays.addColorStop(0, "rgba(255, 226, 130, 0.5)");
+      rays.addColorStop(1, "rgba(255, 226, 130, 0)");
+      ctx.fillStyle = rays;
+      for (let i = 0; i < 9; i++) {
+        const angle = clock * 0.5 + i * Math.PI * 2 / 9;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(angle - 0.13) * unit * 3, Math.sin(angle - 0.13) * unit * 3);
+        ctx.lineTo(Math.cos(angle + 0.13) * unit * 3, Math.sin(angle + 0.13) * unit * 3);
+        ctx.fill();
+      }
+      ctx.drawImage(glows.fire, -unit * 2, -unit * 2, unit * 4, unit * 4);
+      ctx.globalCompositeOperation = "source-over";                       // back to normal drawing
+      ctx.scale(unit * 1.35, -unit * 1.35);
+      ctx.rotate(-0.3 + Math.sin(clock * 1.5) * 0.08);
+      ctx.strokeStyle = "#9a5a08";
+      ctx.lineWidth = 0.09;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(-0.4, 0.2);
+      ctx.quadraticCurveTo(0, -0.56, 0.4, 0.2);
+      ctx.quadraticCurveTo(0, -0.12, -0.4, 0.2);
+      ctx.stroke();
+      paintBananaShape(ctx, "#ffe873", "#ffb81f");
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      oval(ctx, -0.14, -0.02, 0.1, 0.025, -0.8);
+      ctx.restore();
+    }
+
+    function drawVine(vine) {
+      if (!inView(vine.x, vine.top - vine.length / 2) && !inView(vine.x, vine.top) && !inView(vine.x, vine.top - vine.length)) return;
+      const grip = vine.held && hero.vine === vine ? hero.grip : vine.length;
+      const topX = screenX(vine.x);
+      const topY = screenY(vine.top);
+      const x = topX + Math.sin(vine.angle) * grip * unit;                // where his hands are (or the end, if nobody is on it)
+      const y = topY + Math.cos(vine.angle) * grip * unit;
+      const bow = -vine.speed * 0.12 * unit;                              // it bends a little as it swings
+      const midX = (topX + x) / 2 + bow;
+      const midY = (topY + y) / 2;
+      const endX = x + Math.sin(vine.angle * 0.4 - vine.speed * 0.15) * (vine.length - grip + 0.35) * unit;   // the loose end hangs behind
+      const endY = y + (vine.length - grip + 0.35) * unit;
+
+      ctx.lineCap = "round";
+      for (const [color, thick] of [["#2c5a2c", 0.15], ["#5f9f3f", 0.09]]) {       // a dark line, then a thinner bright one on top
+        ctx.strokeStyle = color;
+        ctx.lineWidth = thick * unit;
+        ctx.beginPath();
+        ctx.moveTo(topX, topY);
+        ctx.quadraticCurveTo(midX, midY, x, y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+      }
+
+      // Leaves down both sides.
+      const count = Math.floor(vine.length / 0.55);
+      for (let i = 1; i <= count; i++) {
+        const s = i / count;
+        const lx = (1 - s) * (1 - s) * topX + 2 * (1 - s) * s * midX + s * s * x;    // a point on the curve
+        const ly = (1 - s) * (1 - s) * topY + 2 * (1 - s) * s * midY + s * s * y;
+        const side = i % 2 === 0 ? 1 : -1;
+        ctx.fillStyle = i % 3 === 0 ? "#8ed65a" : "#4f9c43";
+        oval(ctx, lx + side * unit * 0.14, ly + unit * 0.03, unit * 0.15, unit * 0.07, side * 0.5 + vine.angle);
+      }
+    }
+
+    // A flame: three teardrops, one inside the other, that lick from side to side.
+    function drawFlame(x, y, size, seed) {
+      const sx = screenX(x);
+      const sy = screenY(y);
+      const layersOfFire = [["#ff7a1a", 1], ["#ffb52e", 0.7], ["#fff3b0", 0.4]];
+      for (const [color, share] of layersOfFire) {
+        const w = size * 0.42 * share * unit;
+        const h = size * (1.15 + 0.2 * Math.sin(clock * 13 + seed * 3)) * share * unit;
+        const lick = Math.sin(clock * 9 + seed * 5 + share * 2) * w * 0.5;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + w * 0.4);
+        ctx.quadraticCurveTo(sx - w * 1.5, sy - h * 0.15, sx + lick, sy - h);
+        ctx.quadraticCurveTo(sx + w * 1.5, sy - h * 0.15, sx, sy + w * 0.4);
+        ctx.fill();
+      }
+    }
+
+    function drawBeetle(beetle) {
+      const friendly = mode === "easy";
+      const hop = beetle.hop > 0 ? Math.sin(beetle.hop / 0.5 * Math.PI) * 0.5 : 0;
+      ctx.save();
+      ctx.translate(screenX(beetle.x), screenY(beetle.y + hop));
+      ctx.scale(beetle.facing * unit, -unit);
+      if (beetle.flat > 0) ctx.scale(1.25, 0.3);
+      ctx.strokeStyle = "#2a1c2e";
+      ctx.lineCap = "round";
+      ctx.lineWidth = 0.06;
+      for (let i = 0; i < 3; i++) {                                       // legs
+        const step = Math.sin(clock * 14 + i * 2) * 0.06;
+        const lx = -0.2 + i * 0.2;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0.16);
+        ctx.lineTo(lx + step, 0.01);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#2a1c2e";                                          // head and feelers
+      dot(ctx, 0.36, 0.22, 0.15);
+      ctx.lineWidth = 0.035;
+      ctx.beginPath();
+      ctx.moveTo(0.42, 0.32);
+      ctx.quadraticCurveTo(0.5, 0.5, 0.6, 0.48);
+      ctx.moveTo(0.34, 0.34);
+      ctx.quadraticCurveTo(0.38, 0.54, 0.48, 0.56);
+      ctx.stroke();
+      ctx.fillStyle = "#2a1c2e";                                          // the shell, with a dark line round it
+      ctx.beginPath();
+      ctx.ellipse(-0.04, 0.12, 0.42, 0.46, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = friendly ? "#ff5148" : "#7c5cc4";
+      ctx.beginPath();
+      ctx.ellipse(-0.04, 0.14, 0.375, 0.405, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = friendly ? "rgba(255, 255, 255, 0.35)" : "rgba(214, 196, 255, 0.4)";
+      oval(ctx, 0.05, 0.42, 0.16, 0.05, -0.3);
+      ctx.fillStyle = "#2a1c2e";
+      if (friendly) {                                                     // a ladybug's spots...
+        dot(ctx, -0.22, 0.28, 0.065);
+        dot(ctx, 0.0, 0.32, 0.065);
+        dot(ctx, -0.1, 0.45, 0.05);
+        dot(ctx, 0.17, 0.24, 0.05);
+      } else {                                                            // ...or a stripy grump
+        ctx.fillRect(-0.24, 0.14, 0.05, 0.3);
+        ctx.fillRect(-0.06, 0.14, 0.05, 0.38);
+        ctx.fillRect(0.12, 0.14, 0.05, 0.3);
+      }
+      ctx.fillStyle = "white";
+      dot(ctx, 0.42, 0.26, 0.07);
+      ctx.fillStyle = "#1b1020";
+      dot(ctx, 0.445, 0.26, 0.035);
+      ctx.lineWidth = 0.035;
+      ctx.strokeStyle = friendly ? "#ffffff" : "#2a1c2e";
+      ctx.beginPath();
+      if (friendly) {
+        ctx.arc(0.4, 0.17, 0.05, Math.PI * 1.1, Math.PI * 1.9);           // a smile
+      } else {
+        ctx.moveTo(0.33, 0.37);                                           // a frown
+        ctx.lineTo(0.5, 0.31);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ---------------------------------------------------- THE MONKEY
+    //
+    // He is a puppet. A pose says where his hips, chest, head, hands and feet
+    // are. poseNow() picks the pose that fits what he is doing, and every
+    // frame each part glides toward its place in that pose. That gliding is
+    // what makes one move flow into the next. Then drawMonkey() joins the
+    // parts up with bendy arms and legs.
+    //
+    // Positions are in blocks. (0, 0) is between his feet, y is up, and x is
+    // FORWARD: he is always drawn facing right, then flipped if he faces left.
+    // A is his near side (in front of his body), B is the far side.
+
+    const SKIN = "#f9d6ac";
+    const SKIN_DARK = "#e2ae7e";
+    const OUTLINE = "#38201a";
+    const STANDING = {
+      hipX: 0, hipY: 0.26, chestX: 0.01, chestY: 0.45, headX: 0.03, headY: 0.78,
+      handAX: 0.17, handAY: 0.28, handBX: -0.14, handBY: 0.29,
+      footAX: 0.08, footAY: 0, footBX: -0.09, footBY: 0,
+      look: 0.5,                                                          // where his face points: 1 = ahead, 0 = at you, -1 = behind him
+      mouth: 0,                                                           // 0 = a smile, 1 = wide open
+    };
+
+    // A pose is STANDING with some of its numbers changed.
+    function pose(changes) {
+      return Object.assign({}, STANDING, changes);
+    }
+
+    function poseNow() {
+      const breath = Math.sin(clock * 2.6) * 0.008;
+
+      if (hero.move === "cheer") {
+        return pose({ handAX: 0.17, handAY: 1.14, handBX: -0.13, handBY: 1.14, footAX: 0.13, footAY: 0.03, footBX: -0.14, look: 0, mouth: 1 });
+      }
+      if (hero.move === "bubble") {
+        return pose({
+          hipY: 0.32, headX: 0.05, headY: 0.7, handAX: 0.18, handAY: 0.34, handBX: 0.08, handBY: 0.3,
+          footAX: 0.16, footAY: 0.17, footBX: 0.05, footBY: 0.15, look: 0.2, mouth: 0.5,
+        });
+      }
+      if (hero.move === "vine") {
+        const drag = clamp(hero.vine.speed * hero.facing * 0.09, -0.2, 0.2);     // his legs trail behind the swing
+        return pose({
+          hipX: -drag * 0.5, hipY: 0.31, chestY: 0.52, headX: 0.05, headY: 0.81,
+          handAX: 0.03, handAY: 1.1, handBX: -0.03, handBY: 0.98,
+          footAX: 0.09 - drag, footAY: 0.05, footBX: -0.07 - drag * 1.3, footBY: 0.09, look: 0.8, mouth: 0.4,
+        });
+      }
+      if (hero.move === "wall") {
+        const reach = mode === "easy" ? Math.sin(clock * 5) * 0.015 : 0;
+        return pose({
+          hipX: -0.06, hipY: 0.32, chestX: 0, chestY: 0.5, headX: -0.05, headY: 0.82 + reach,
+          handAX: 0.27, handAY: 0.78, handBX: 0.27, handBY: 0.56,
+          footAX: 0.2, footAY: 0.2, footBX: 0.2, footBY: 0.03, look: -1, mouth: 0,
+        });
+      }
+      if (hero.move === "leap" && hero.turn > 0.3 && hero.turn < 5.6) {   // tucked up tight for a somersault
+        return pose({
+          hipX: -0.02, hipY: 0.33, chestY: 0.47, headX: 0.09, headY: 0.7, handAX: 0.2, handAY: 0.32, handBX: 0.12, handBY: 0.28,
+          footAX: 0.17, footAY: 0.17, footBX: 0.06, footBY: 0.15, look: 0.7, mouth: 1,
+        });
+      }
+      if (hero.move === "air" || hero.move === "leap") {
+        if (hero.vy > 1.5) {                                              // going up: one arm reaching for it, the other swept back
+          return pose({
+            hipY: 0.31, chestX: 0.04, chestY: 0.5, headX: 0.07, headY: 0.83, handAX: 0.31, handAY: 1.02, handBX: -0.29, handBY: 0.5,
+            footAX: 0.14, footAY: 0.13, footBX: -0.17, footBY: -0.02, look: 1, mouth: 0.6,
+          });
+        }
+        const flap = Math.sin(clock * 22) * 0.05;                         // coming down: arms out, flapping
+        return pose({
+          hipY: 0.3, chestY: 0.49, headX: 0.05, headY: 0.81, handAX: 0.33, handAY: 0.68 + flap, handBX: -0.3, handBY: 0.7 - flap,
+          footAX: 0.14, footAY: 0.05, footBX: -0.12, footBY: 0.1, look: 0.7, mouth: 0.8,
+        });
+      }
+
+      // On the ground.
+      const speed = Math.abs(hero.vx);
+      if (speed > 0.6) {
+        // Running: his feet go round in circles, half a turn apart, but the
+        // bottom half of each circle is squashed flat against the ground.
+        const c = Math.cos(hero.stride);
+        const s = Math.sin(hero.stride);
+        const reach = 0.3 * clamp(speed / 5, 0.4, 1);
+        const bounce = Math.abs(c) * 0.045;
+        return pose({
+          hipX: -0.01, hipY: 0.27 + bounce, chestX: 0.08, chestY: 0.45 + bounce, headX: 0.14, headY: 0.77 + bounce * 1.2,
+          footAX: -c * reach, footAY: Math.max(0, s) * 0.22, footBX: c * reach, footBY: Math.max(0, -s) * 0.22,
+          handAX: 0.07 + c * 0.27, handAY: 0.38 + s * 0.09, handBX: 0.05 - c * 0.27, handBY: 0.38 - s * 0.09,
+          look: 0.9, mouth: 0.15,
+        });
+      }
+      if (state === "start" && hero.move === "ground" && !run.finished) {              // hello!
+        return pose({ chestY: 0.45 + breath, headY: 0.78 + breath * 1.5, handAX: 0.33 + Math.sin(clock * 9) * 0.07, handAY: 0.88, look: 0.1, mouth: 0.7 });
+      }
+      if (mode === "easy" && hero.waiting > 0.1) {                        // ready to leap: crouched, bouncing, looking at where he will land
+        const dip = 0.5 + 0.5 * Math.sin(clock * 7);
+        return pose({
+          hipX: -0.05, hipY: 0.23 - dip * 0.03, chestX: 0.05, chestY: 0.4 - dip * 0.03, headX: 0.12, headY: 0.71 - dip * 0.035,
+          handAX: 0.27, handAY: 0.36 + dip * 0.04, handBX: -0.17, handBY: 0.42 - dip * 0.04, footAX: 0.1, footBX: -0.13,
+          look: Math.sin(clock * 1.7) > 0.75 ? 0 : 1, mouth: 0.2,         // (now and then he looks at you)
+        });
+      }
+      return pose({ chestY: 0.45 + breath, headY: 0.78 + breath * 1.5, handAY: 0.28 + breath, handBY: 0.29 + breath });
+    }
+
+    // Glide every part toward its place, and let the tail and scarf trail behind.
+    function animateHero(dt) {
+      hero.stride += Math.abs(hero.vx) * dt * 4.4;
+      hero.stretch *= Math.exp(-11 * dt);
+      const target = poseNow();
+      const rate = ease(hero.move === "ground" && Math.abs(hero.vx) > 0.6 ? 45 : 24, dt);
+      for (const part in target) hero.pose[part] += (target[part] - hero.pose[part]) * rate;     // "in" goes through the names: hipX, hipY...
+
+      // Each piece of the tail turns toward its own direction, and pieces
+      // further out turn more slowly. That small delay makes it whip about.
+      // Directions are in radians: 0 = forward, 1.6 = up, 3.1 = back, 4.7 = down.
+      const ahead = hero.vx * hero.facing;                                // how fast he is going forward
+      const drag = clamp(hero.vy * 0.05, -0.8, 0.9);                      // going up pulls it down, falling pushes it up
+      const flat = clamp(ahead / RUN_SPEED, 0, 1);
+      const hanging = hero.move === "vine" ? 1.1 : 0;
+      for (let i = 0; i < hero.tail.length; i++) {
+        const wag = Math.sin(clock * 3.2 - i * 0.55) * 0.1;
+        const goal = 2.85 - i * 0.26 * (1 - flat * 0.45) + drag + hanging + wag;
+        hero.tail[i] += (goal - hero.tail[i]) * ease(17 - i * 1.4, dt);
+      }
+      for (let i = 0; i < hero.scarf.length; i++) {
+        const flutter = Math.sin(clock * (8 + flat * 12) - i * 0.9) * (0.08 + flat * 0.22);
+        const goal = mix(4.35, 3.1, clamp((Math.abs(ahead) + Math.abs(hero.vy) * 0.5) / RUN_SPEED, 0, 1)) + drag * 0.9 + flutter;
+        hero.scarf[i] += (goal - hero.scarf[i]) * ease(16 - i * 2, dt);
+      }
+    }
+
+    // While `edge` is above 0, shapes are drawn a bit too big and all in the
+    // outline color. Drawing him twice (first like that, then normally) gives
+    // him a neat dark line all the way round.
+    let edge = 0;
+
+    function blob(x, y, rx, ry, color, turn) {
+      ctx.fillStyle = edge > 0 ? OUTLINE : color;
+      oval(ctx, x, y, rx + edge, ry + edge, turn);
+    }
+
+    // A bendy arm or leg. `long` is its real length: the closer together its
+    // ends are, the more the middle bows out. `bend` says which way.
+    function limb(x1, y1, x2, y2, long, bend, thick, color) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const gap = Math.hypot(dx, dy) || 0.001;
+      const bow = Math.sqrt(Math.max(0, long * long - gap * gap)) * bend;
+      ctx.strokeStyle = edge > 0 ? OUTLINE : color;
+      ctx.lineWidth = thick + edge * 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo((x1 + x2) / 2 - dy / gap * bow, (y1 + y2) / 2 + dx / gap * bow, x2, y2);
+      ctx.stroke();
+    }
+
+    // A tail or a scarf: short pieces joined end to end.
+    function chain(directions, x, y, piece, thick, color) {
+      ctx.strokeStyle = edge > 0 ? OUTLINE : color;
+      ctx.lineWidth = thick + edge * 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (const direction of directions) {
+        x += Math.cos(direction) * piece;
+        y += Math.sin(direction) * piece;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function drawMonkey() {
+      const p = hero.pose;
+      if (hero.safeTime > 0 && hero.move !== "bubble" && Math.sin(clock * 45) > 0.3) return;     // blinking: he has just been hurt
+      ctx.save();
+      ctx.translate(screenX(hero.x), screenY(hero.y));
+      ctx.scale(hero.facing * unit, -unit);                               // from here on: x is forward, y is up, 1 is one block
+      if (hero.move === "vine") ctx.rotate(hero.vine.angle * hero.facing);
+      if (hero.turn !== 0) {                                              // spin round his middle, not round his feet
+        ctx.translate(0, 0.5);
+        ctx.rotate(-hero.turn);
+        ctx.translate(0, -0.5);
+      }
+      ctx.scale(1 - hero.stretch * 0.5, 1 + hero.stretch);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      edge = 0.03;
+      drawMonkeyShape(p);
+      edge = 0;
+      drawMonkeyShape(p);
+      drawMonkeyFace(p);
+
+      // The near arm goes over everything, with its own thin line. (Unless it is raised: see drawMonkeyShape.)
+      if (!armRaised(p)) {
+        edge = 0.02;
+        drawNearArm(p);
+        edge = 0;
+        drawNearArm(p);
+      }
+
+      if (hero.move === "bubble") {
+        ctx.fillStyle = "rgba(190, 236, 255, 0.28)";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = 0.05;
+        ctx.beginPath();
+        ctx.arc(0, 0.5, 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+        oval(ctx, -0.38, 0.92, 0.17, 0.08, 0.7);
+      }
+      ctx.restore();
+    }
+
+    function drawNearArm(p) {
+      limb(p.chestX + 0.05, p.chestY + 0.06, p.handAX, p.handAY, 0.38, -1, 0.09, FUR);
+      blob(p.handAX, p.handAY, 0.058, 0.058, SKIN);
+    }
+
+    // An arm held up above his head goes behind it, or it would hide his face.
+    function armRaised(p) {
+      return p.handAY > p.headY + 0.06;
+    }
+
+    // Everything except his face and near arm, from the back to the front.
+    function drawMonkeyShape(p) {
+      const neckX = mix(p.chestX, p.headX, 0.35);
+      const neckY = mix(p.chestY, p.headY, 0.32);
+      chain(hero.tail, p.hipX - 0.09, p.hipY + 0.02, 0.078, 0.062, FUR_DARK);
+      // The far arm and leg are a shade darker, so they look further away.
+      limb(p.chestX - 0.04, p.chestY + 0.06, p.handBX, p.handBY, 0.38, -1, 0.085, FUR_DARK);
+      blob(p.handBX, p.handBY, 0.055, 0.055, SKIN_DARK);
+      limb(p.hipX - 0.04, p.hipY - 0.02, p.footBX, p.footBY + 0.035, 0.28, 1, 0.1, FUR_DARK);
+      blob(p.footBX + 0.035, p.footBY + 0.03, 0.088, 0.045, SKIN_DARK);
+      chain(hero.scarf, neckX - 0.1, neckY, 0.085, 0.085, SCARF);
+      // Body and tummy.
+      const lean = -Math.atan2(p.chestX - p.hipX, p.chestY - p.hipY);
+      blob((p.hipX + p.chestX) / 2, (p.hipY + p.chestY) / 2, 0.15, (p.chestY - p.hipY) / 2 + 0.115, FUR, lean);
+      if (edge === 0) blob((p.hipX + p.chestX) / 2 + 0.05, (p.hipY + p.chestY) / 2 - 0.02, 0.09, (p.chestY - p.hipY) / 2 + 0.05, SKIN_DARK, lean);
+      // Near leg.
+      limb(p.hipX + 0.04, p.hipY - 0.02, p.footAX, p.footAY + 0.035, 0.28, 1, 0.105, FUR);
+      blob(p.footAX + 0.035, p.footAY + 0.03, 0.092, 0.048, SKIN);
+      if (armRaised(p)) drawNearArm(p);
+      blob(neckX, neckY, 0.15, 0.058, SCARF, lean);
+      // Ears, head and a tuft of hair.
+      const turn = p.look * 0.05;
+      blob(p.headX - 0.235 + turn * 0.4, p.headY, 0.092, 0.092, FUR);
+      blob(p.headX + 0.235 + turn * 0.4, p.headY, 0.092, 0.092, FUR);
+      limb(p.headX - 0.03, p.headY + 0.2, p.headX - 0.09, p.headY + 0.31, 0.13, 1, 0.045, FUR);
+      limb(p.headX + 0.01, p.headY + 0.2, p.headX + 0.02, p.headY + 0.33, 0.13, 1, 0.045, FUR);
+      blob(p.headX, p.headY, 0.235, 0.225, FUR);
+    }
+
+    function drawMonkeyFace(p) {
+      const x = p.headX + p.look * 0.055;                                 // the whole face slides toward where he is looking
+      const y = p.headY;
+      blob(p.headX + 0.04, y + 0.12, 0.13, 0.07, FUR_LIGHT, -0.2);        // light on top of his head
+      blob(p.headX - 0.235 + p.look * 0.02, y, 0.052, 0.052, SKIN_DARK);
+      blob(p.headX + 0.235 + p.look * 0.02, y, 0.052, 0.052, SKIN_DARK);
+      blob(x - 0.075, y + 0.03, 0.092, 0.1, SKIN);                        // the pale part: two circles and a muzzle
+      blob(x + 0.075, y + 0.03, 0.092, 0.1, SKIN);
+      blob(x + 0.01, y - 0.085, 0.155, 0.108, SKIN);
+
+      const blink = clock % 3.6 < 0.13;
+      const eyeTall = blink ? 0.008 : 0.052 + p.mouth * 0.008;
+      for (const side of [-0.075, 0.08]) {
+        blob(x + side + p.look * 0.012, y + 0.028, 0.036, eyeTall, "#2b1b1b");
+        if (!blink) blob(x + side + 0.014 + p.look * 0.012, y + 0.05, 0.012, 0.014, "#ffffff");
+      }
+      blob(x + 0.012 + p.look * 0.015, y - 0.045, 0.026, 0.016, "#7a4630");                       // nose
+      if (p.mouth > 0.3) {
+        const open = 0.03 + p.mouth * 0.05;                               // a big smile: flat on top, round underneath
+        ctx.fillStyle = "#6e2430";
+        ctx.beginPath();
+        ctx.ellipse(x + 0.012, y - 0.095, 0.068, open, 0, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ff8a94";
+        ctx.beginPath();
+        ctx.ellipse(x + 0.012, y - 0.095 - open * 0.55, 0.036, open * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "#7a4630";
+        ctx.lineWidth = 0.02;
+        ctx.beginPath();
+        ctx.arc(x + 0.012, y - 0.085, 0.068, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
+    }
+
+    function drawBits() {
+      for (const bit of bits) {
+        if (!inView(bit.x, bit.y)) continue;
+        const x = screenX(bit.x);
+        const y = screenY(bit.y);
+        const size = bit.size * unit;
+        ctx.globalAlpha = Math.min(1, bit.life * 2);                      // see-through for the last half of its life
+        if (bit.emoji) {
+          drawEmoji(bit.emoji, x, y, size);
+        } else {
+          ctx.fillStyle = bit.color;
+          if (bit.round) dot(ctx, x, y, size * (1.4 - bit.life * 0.6));   // dust grows as it fades
+          else ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // ---------------------------------------------------- LIGHT AND DARK
+    //
+    // Darkness is a second, tiny picture laid over the first. White parts of
+    // it change nothing and dark parts make the game darker ("multiply").
+    // We start with white, paint the inside rooms dark blue, and then add a
+    // soft circle of light round every flame. Because the picture is so
+    // small, stretching it over the screen blurs it, which is just what light
+    // should look like, and it costs almost nothing.
+
+    const DARK_SCALE = 10;                                                // one pixel of darkness covers 10 x 10 screen pixels
+    const darkness = document.createElement("canvas");
+
+    function drawDarkness() {
+      const left = -originX / unit;                                       // the part of the world we can see
+      const right = (width - originX) / unit;
+      const rooms = level.rooms.filter((room) => room.dark > 0 && room.right > left && room.left < right);
+      if (rooms.length === 0) return;
+
+      const w = Math.ceil(width / DARK_SCALE);
+      const h = Math.ceil(height / DARK_SCALE);
+      if (darkness.width !== w || darkness.height !== h) {
+        darkness.width = w;
+        darkness.height = h;
+      }
+      const pen = darkness.getContext("2d");
+      pen.setTransform(1 / DARK_SCALE, 0, 0, 1 / DARK_SCALE, 0, 0);       // so we can use ordinary screen positions
+      pen.globalCompositeOperation = "source-over";
+      pen.globalAlpha = 1;
+      pen.fillStyle = "#ffffff";
+      pen.fillRect(0, 0, width, height);
+
+      for (const room of rooms) {
+        // Daylight reaches a little way in through each end that opens to the outside.
+        const x1 = screenX(room.left);
+        const x2 = screenX(room.right);
+        const shade = pen.createLinearGradient(x1, 0, x2, 0);
+        const gloom = mixColor([255, 255, 255], [40, 48, 92], room.dark);
+        const reach = clamp(5 / (room.right - room.left), 0, 0.5);
+        const before = level.rooms[level.rooms.indexOf(room) - 1];
+        const after = level.rooms[level.rooms.indexOf(room) + 1];
+        shade.addColorStop(0, before && before.inside ? gloom : "#ffffff");
+        shade.addColorStop(reach, gloom);
+        shade.addColorStop(1 - reach, gloom);
+        shade.addColorStop(1, after && after.inside ? gloom : "#ffffff");
+        pen.fillStyle = shade;
+        const top = screenY(room.top);
+        pen.fillRect(x1, top, x2 - x1, height - top);
+      }
+
+      pen.globalCompositeOperation = "lighter";
+      for (const light of lights()) {
+        pen.globalAlpha = clamp(light.power, 0, 1);
+        pen.drawImage(light.picture, screenX(light.x) - light.r * unit, screenY(light.y) - light.r * unit, light.r * unit * 2, light.r * unit * 2);
+      }
+
+      ctx.globalCompositeOperation = "multiply";
+      ctx.drawImage(darkness, 0, 0, w * DARK_SCALE, h * DARK_SCALE);
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    // Every light on the screen: where it is, how far it reaches (r) and how strong it is.
+    function lights() {
+      const list = [{ x: hero.x, y: hero.y + 0.6, r: 3.4, power: 0.55, picture: glows.white }];   // a little light goes with him, so you can always see him
+      for (const torch of level.torches) list.push({ x: torch.x, y: torch.y + 0.3, r: 6.5, power: flicker(torch.x), picture: glows.fire });
+      for (const bowl of level.bowls) {
+        if (bowl.lit) list.push({ x: bowl.x, y: bowl.y + 1.2, r: 6.5 + bowl.flare * 3, power: flicker(bowl.x), picture: glows.fire });
+      }
+      for (const banana of level.bananas) if (!banana.taken) list.push({ x: banana.x, y: banana.y, r: 1.1, power: 0.8, picture: glows.white });
+      for (const pane of level.windows) list.push({ x: (pane.x1 + pane.x2) / 2, y: (pane.y1 + pane.y2) / 2, r: 5, power: 1, picture: glows.white });
+      return list.filter((light) => {
+        const x = screenX(light.x);
+        const y = screenY(light.y);
+        const r = light.r * unit;
+        return x + r > 0 && x - r < width && y + r > 0 && y - r < height;
+      });
+    }
+
+    function flicker(seed) {
+      return 0.86 + 0.07 * Math.sin(clock * 11 + seed) + 0.05 * Math.sin(clock * 23 + seed * 2);
+    }
+
+    // A warm glow in the air round each flame, and light falling in through the windows.
+    function drawGlows() {
+      ctx.globalCompositeOperation = "lighter";
+      const flames = level.torches.map((torch) => [torch.x, torch.y + 0.35, 1.5]);
+      for (const bowl of level.bowls) if (bowl.lit) flames.push([bowl.x, bowl.y + 1.25, 1.9 + bowl.flare * 1.5]);
+      for (const [x, y, r] of flames) {
+        if (!inView(x, y)) continue;
+        ctx.globalAlpha = 0.5 * flicker(x);
+        ctx.drawImage(glows.fire, screenX(x) - r * unit, screenY(y) - r * unit, r * unit * 2, r * unit * 2);
+      }
+      for (const pane of level.windows) {
+        // Slide the shape of the window down and to the left: that is where its light goes.
+        const x1 = screenX(pane.x1);
+        const x2 = screenX(pane.x2);
+        const top = screenY(pane.y2);
+        const bottom = screenY(pane.y1);
+        const down = 8 * unit;
+        const across = -4.6 * unit;
+        if (x2 < 0 || x1 + across > width || top > height || bottom + down < 0) continue;
+        const beam = ctx.createLinearGradient((x1 + x2) / 2, bottom, (x1 + x2) / 2 + across, bottom + down);
+        beam.addColorStop(0, "rgba(255, 232, 170, 0.27)");
+        beam.addColorStop(1, "rgba(255, 232, 170, 0)");
+        ctx.globalAlpha = 0.85 + 0.15 * Math.sin(clock * 0.7 + pane.x1);
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(x1, top);
+        ctx.lineTo(x1, bottom);
+        ctx.lineTo(x2, bottom);
+        ctx.lineTo(x2 + across, bottom + down);
+        ctx.lineTo(x1 + across, top + down);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    // Specks of light drifting about: fireflies in the jungle, sparks in the temple.
+    function drawFireflies() {
+      ctx.globalCompositeOperation = "lighter";
+      const across = width / unit + 4;
+      const down = height / unit + 4;
+      for (let i = 0; i < 16; i++) {
+        // Each has a home, and circles round it. % brings it back in at the other side of the screen.
+        const homeX = hash(i, 1, 70) * across + Math.sin(clock * 0.31 + i * 2) * 1.2;
+        const homeY = hash(i, 2, 70) * down + Math.sin(clock * 0.43 + i) * 0.9 + clock * 0.12;
+        const x = ((homeX - camera.x * 0.9) % across + across) % across - 2;
+        const y = ((homeY - camera.y * 0.9) % down + down) % down - 2;
+        const glow = Math.max(0, Math.sin(clock * 1.3 + i * 1.7));
+        if (glow === 0) continue;
+        const r = unit * (outdoors > 0.5 ? 0.17 : 0.13);
+        ctx.globalAlpha = glow * 0.75;
+        ctx.drawImage(outdoors > 0.5 ? glows.firefly : glows.fire, x * unit - r, height - y * unit - r, r * 2, r * 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    // Dark leaves right in front of the camera. They slide past faster than
+    // everything else, so the jungle seems to go on behind you as well.
+    function drawFrontLeaves() {
+      if (outdoors < 0.03 || climbed() > 0.5) return;
+      if (!sprites.leaves) {
+        const size = 150;                                                 // small on purpose: stretched, it looks out of focus
+        sprites.leaves = hiddenCanvas(size, size);
+        const pen = sprites.leaves.getContext("2d");
+        for (let i = 0; i < 13; i++) {
+          const angle = -Math.PI * (0.06 + 0.88 * i / 12);
+          const long = size * (0.6 + 0.35 * hash(i, 3, 33));
+          pen.save();
+          pen.translate(size / 2, size);
+          pen.rotate(angle);
+          pen.fillStyle = i % 2 === 0 ? "#0d3029" : "#124038";
+          pen.beginPath();
+          pen.moveTo(0, 0);
+          pen.quadraticCurveTo(long * 0.5, -size * 0.11, long, 0);
+          pen.quadraticCurveTo(long * 0.5, size * 0.11, 0, 0);
+          pen.fill();
+          pen.restore();
+        }
+      }
+      const depth = 1.5;
+      const span = 8.5;
+      ctx.globalAlpha = outdoors;
+      const first = Math.floor((camera.x * depth - width / unit / 2) / span) - 1;
+      for (let i = first; i < first + width / unit / span + 3; i++) {
+        const size = unit * mix(2.6, 4, hash(i, 5, 44));
+        const x = (i * span + hash(i, 6, 44) * 4 - camera.x * depth) * unit + width / 2;
+        const drop = (camera.y - level.start.y - 1.5) * 0.9 * unit;       // they sink out of view as he climbs
+        const sway = Math.sin(clock * 0.8 + i) * 0.04;
+        ctx.save();
+        ctx.translate(x, height + size * 0.42 + drop);
+        ctx.rotate(sway);
+        ctx.drawImage(sprites.leaves, -size / 2, -size, size, size);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Soft round pictures of light, painted once when the page loads.
+    const glows = {
+      white: paintGlow([[0, "rgba(255,255,255,1)"], [0.4, "rgba(255,255,255,0.55)"], [1, "rgba(255,255,255,0)"]]),
+      fire: paintGlow([[0, "rgba(255,226,160,1)"], [0.35, "rgba(255,170,84,0.6)"], [1, "rgba(255,110,40,0)"]]),
+      sun: paintGlow([[0, "rgba(255,252,226,1)"], [0.12, "rgba(255,244,190,0.75)"], [0.45, "rgba(255,226,150,0.25)"], [1, "rgba(255,214,130,0)"]]),
+      firefly: paintGlow([[0, "rgba(255,255,220,1)"], [0.2, "rgba(214,255,120,0.8)"], [1, "rgba(150,255,90,0)"]]),
+      beam: paintBeam(),
+    };
+
+    function paintGlow(stops) {
+      const page = hiddenCanvas(128, 128);
+      const pen = page.getContext("2d");
+      const glow = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (const [at, color] of stops) glow.addColorStop(at, color);
+      pen.fillStyle = glow;
+      pen.fillRect(0, 0, 128, 128);
+      return page;
+    }
+
+    // One shaft of light: brightest at the top, soft at both sides.
+    function paintBeam() {
+      const page = hiddenCanvas(64, 256);
+      const pen = page.getContext("2d");
+      const down = pen.createLinearGradient(0, 0, 0, 256);
+      down.addColorStop(0, "rgba(255, 246, 200, 0.75)");
+      down.addColorStop(1, "rgba(255, 246, 200, 0)");
+      pen.fillStyle = down;
+      pen.fillRect(0, 0, 64, 256);
+      pen.globalCompositeOperation = "destination-in";                    // keep only what the next shape covers
+      const across = pen.createLinearGradient(0, 0, 64, 0);
+      across.addColorStop(0, "rgba(0, 0, 0, 0)");
+      across.addColorStop(0.5, "rgba(0, 0, 0, 1)");
+      across.addColorStop(1, "rgba(0, 0, 0, 0)");
+      pen.fillStyle = across;
+      pen.fillRect(0, 0, 64, 256);
+      return page;
+    }
+
+    // ---------------------------------------------------- HINTS
+
+    // Easy mode: while he waits, dots show where the next leap will take him,
+    // and after a while a hand taps the screen.
+    function drawHint() {
+      if (state !== "playing") return;
+
+      if (run.time < 3.5 && hero.move === "ground") {                     // at the very start he is thinking about the golden banana
+        const pop = clamp(run.time * 5, 0, 1) * clamp((3.5 - run.time) * 4, 0, 1);
+        const x = screenX(hero.x) + unit * 0.5;
+        const y = screenY(hero.y + 2.1);
+        ctx.fillStyle = "white";
+        dot(ctx, x - unit * 0.3, y + unit * 0.82 * pop, unit * 0.08 * pop);
+        dot(ctx, x - unit * 0.16, y + unit * 0.62 * pop, unit * 0.13 * pop);
+        oval(ctx, x, y, unit * 0.72 * pop, unit * 0.52 * pop);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(unit * 0.95 * pop, -unit * 0.95 * pop);
+        ctx.rotate(-0.3);
+        paintBananaShape(ctx, "#ffd94a", "#f5a317");
+        ctx.restore();
+      }
+
+      if (mode !== "easy" || hero.waiting < 0.35 || hero.move === "leap") return;
+      const next = level.route[hero.spot + 1];
+      const leap = planLeap(hero.x, hero.y, next.x, next.y);
+      const show = clamp((hero.waiting - 0.35) * 4, 0, 1);
+      if (hero.move !== "vine") {                                         // (on a vine he is moving too much for dots)
+        ctx.fillStyle = "white";
+        for (let i = 1; i < 9; i++) {
+          const share = (i + clock * 2 % 1) / 9;
+          const at = leapPoint(leap, leap.seconds * share);
+          ctx.globalAlpha = show * 0.85 * Math.sin(share * Math.PI);
+          dot(ctx, screenX(at.x), screenY(at.y + 0.5), unit * 0.07);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      if (idleTime < HINT_AFTER) return;
+      const size = Math.max(56, unit * 0.9);
+      const press = Math.max(0, Math.sin(clock * 5));                     // the hand taps, taps, taps
+      const x = width / 2;
+      const y = height - Math.max(size * 1.1, height * 0.16);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";                        // a white circle behind it, so a yellow hand shows on any background
+      dot(ctx, x, y, size * (0.68 + press * 0.08));
+      drawEmoji("👆", x, y + press * size * 0.1, size * (1 - press * 0.1));
+    }
+
+    // Draw one emoji centered on a point, `size` pixels wide. Every device
+    // draws emoji a slightly different size, so the first time we meet one we
+    // measure it at 100px, and then pick the font size that fits.
+    const measured = {};                                                  // what we have measured so far (like a Python dict)
+    function drawEmoji(emoji, x, y, size) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "black";                                            // emoji keep their own colors; this only makes sure they're drawn solid
+      if (!measured[emoji]) {
+        ctx.font = "100px sans-serif";
+        const box = ctx.measureText(emoji);
+        measured[emoji] = {
+          width: box.width || 100,                                        // if measuring gives 0, fall back to 100
+          rise: (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2 || 0,
+        };
+      }
+      const zoom = size / measured[emoji].width;
+      ctx.font = 100 * zoom + "px sans-serif";
+      ctx.fillText(emoji, x, y + measured[emoji].rise * zoom);
+    }
+
+    // ====================================================================
+    // THE LABELS: bananas, hearts and the clock
+    // ====================================================================
+    function showCount(bump) {
+      countLabel.textContent = run.bananas;
+      // A quick "boing" on the number each time it goes up.
+      if (bump && countLabel.animate) {
+        countLabel.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], 200);
+      }
+    }
+
+    function showHearts() {
+      heartsLabel.textContent = "";
+      for (let i = 0; i < HEARTS; i++) {
+        const heart = document.createElement("span");
+        heart.textContent = "❤️";
+        if (i >= run.hearts) heart.className = "lost";
+        heartsLabel.append(heart);
+      }
+    }
+
+    // 83.42 seconds becomes "1:23.4"
+    function showTime(seconds) {
+      const tenths = Math.floor(seconds * 10 + 0.0001);
+      const minutes = Math.floor(tenths / 600);
+      const rest = (tenths % 600) / 10;
+      return minutes + ":" + (rest < 10 ? "0" : "") + rest.toFixed(1);
+    }
+
+    // ====================================================================
+    // INPUT. "pointerdown" fires the instant a finger, a mouse or a pen
+    // touches. "pointermove" fires as it slides, and "pointerup" when it lifts.
+    //
+    // Easy mode only cares about taps. In hard mode every finger gets a job
+    // when it lands: on the left half of the screen it steers, on the right
+    // half it jumps. The browser gives each finger its own pointerId, so one
+    // thumb can steer while the other jumps.
+    // ====================================================================
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state !== "playing") return;
+      if (mode === "easy") {
+        const x = (event.clientX - originX) / unit;                       // from screen pixels to a world position
+        const y = (originY - event.clientY) / unit;
+        tap(x, y);
+        return;
+      }
+      if (hero.move === "cheer") return;
+      pads.hidden = false;                                                // somebody is using a touch screen (or a mouse): show the buttons
+      measurePads();
+      const job = event.clientX < width / 2 ? "steer" : "jump";
+      fingers.set(event.pointerId, { job: job, x: event.clientX });
+      if (job === "jump") hero.jumpAsked = 0.12;
+      try {
+        canvas.setPointerCapture(event.pointerId);                        // keep sending us this finger, even if it slides over a button
+      } catch (error) {
+        // Some browsers refuse. The game still works.
+      }
+      showPads();
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      const finger = fingers.get(event.pointerId);
+      if (!finger) return;                                                // a mouse just passing over
+      finger.x = event.clientX;
+      showPads();
+    });
+
+    // A finger lifted (or the browser took it away, which is "pointercancel").
+    function liftFinger(event) {
+      fingers.delete(event.pointerId);
+      showPads();
+    }
+    window.addEventListener("pointerup", liftFinger);
+    window.addEventListener("pointercancel", liftFinger);
+
+    // -1 = left, 1 = right, 0 = neither (or both at once).
+    function steering() {
+      let push = 0;
+      if (keys.left) push -= 1;
+      if (keys.right) push += 1;
+      for (const finger of fingers.values()) {
+        if (finger.job === "steer") push += finger.x < padMiddle ? -1 : 1;
+      }
+      return Math.sign(push);
+    }
+
+    function jumpHeld() {
+      if (keys.jump) return true;
+      for (const finger of fingers.values()) if (finger.job === "jump") return true;
+      return false;
+    }
+
+    // Find the middle of the two arrow buttons: left of it means left, right of it means right.
+    function measurePads() {
+      if (pads.hidden) return;
+      const left = padLeft.getBoundingClientRect();
+      const right = padRight.getBoundingClientRect();
+      padMiddle = (left.right + right.left) / 2;
+    }
+
+    // Light up the buttons that are being pressed.
+    function showPads() {
+      const push = steering();
+      padLeft.classList.toggle("pressed", push < 0);
+      padRight.classList.toggle("pressed", push > 0);
+      padJump.classList.toggle("pressed", jumpHeld());
+    }
+
+    function letGoOfEverything() {
+      fingers.clear();
+      keys.left = false;
+      keys.right = false;
+      keys.jump = false;
+      showPads();
+    }
+    window.addEventListener("blur", letGoOfEverything);                   // switched to another app or window
+
+    // Which key does what. event.code is the key's place on the keyboard, so WASD works on any layout.
+    const KEY_JOBS = {
+      ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+      ArrowUp: "jump", KeyW: "jump", Space: "jump", Enter: "jump",
+    };
+
+    window.addEventListener("keydown", (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;         // a browser shortcut, such as Ctrl+R
+      if (event.code === "Escape") {
+        if (state === "playing") showStartScreen();
+        return;
+      }
+      const job = KEY_JOBS[event.code];
+      if (!job) return;
+      const onButton = event.target.closest && event.target.closest("button, a");
+      if (onButton && (event.code === "Space" || event.code === "Enter")) return;      // a focused button or link handles the key itself
+      event.preventDefault();                                             // stop the page from scrolling
+      if (state === "start") {
+        if (job === "jump" && !event.repeat) startGame(run.finished || run.time === 0 ? favorite() : mode);
+        return;
+      }
+      keys[job] = true;
+      if (job !== "jump" || event.repeat) return;                         // holding a key down only counts once
+      if (mode === "easy") tap(hero.x, hero.y + 1.2);
+      else hero.jumpAsked = 0.12;
+    });
+
+    window.addEventListener("keyup", (event) => {
+      const job = KEY_JOBS[event.code];
+      if (job) keys[job] = false;
+    });
+
+    // Stop the right-click / long-press menu from appearing over the game.
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+    easyButton.addEventListener("click", () => startGame("easy"));
+    hardButton.addEventListener("click", () => startGame("hard"));
+    restartButton.addEventListener("click", () => {
+      const sameMode = mode;
+      newRun(sameMode);
+      startGame(sameMode);
+    });
+    pauseButton.addEventListener("click", showStartScreen);
+    window.addEventListener("resize", resize);
+
+    // ====================================================================
+    // SWITCHING SCREENS
+    // ====================================================================
+
+    // The mode Space starts: whichever you played last.
+    function favorite() {
+      return loadText(SAVE_LAST_MODE) === "hard" ? "hard" : "easy";
+    }
+
+    // Start playing. If a climb in this mode is already under way, carry on with it.
+    function startGame(newMode) {
+      if (run.finished || mode !== newMode || run.time === 0) newRun(newMode);
+      state = "playing";
+      save(SAVE_LAST_MODE, mode);
+      letGoOfEverything();
+      startScreen.hidden = true;
+      pauseButton.hidden = false;
+      heartsLabel.hidden = mode === "easy";
+      clockLabel.hidden = mode === "easy";
+      clockLabel.textContent = showTime(run.time);
+      pads.hidden = mode === "easy" || !usesTouch();
+      measurePads();
+      for (const button of [easyButton, hardButton, restartButton]) button.blur();      // let go of keyboard focus, so Space now goes to the game
+
+      // Browsers only allow sound after a tap or key press, so the sound
+      // system is switched on here, not when the page loads.
+      try {
+        if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+        audio.resume();
+      } catch (error) {
+        audio = null;                                                     // no sound on this device; the game still works
+      }
+      playTone(500, 1000, 0.12, 0.2, 0);                                  // a little "here we go" sound
+    }
+
+    // Is a finger the main way to use this device?
+    function usesTouch() {
+      return Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    }
+
+    function showStartScreen() {
+      state = "start";
+      startScreen.hidden = false;
+      pauseButton.hidden = true;
+      pauseButton.blur();
+      pads.hidden = true;
+      letGoOfEverything();
+      restartButton.hidden = run.finished || run.time === 0;              // only useful in the middle of a climb
+
+      resultsLabel.hidden = !run.finished;
+      if (run.finished) {
+        resultsLabel.textContent = "🍌 " + run.bananas + " / " + level.bananas.length;
+        if (mode === "hard") resultsLabel.textContent += "   ⏱️ " + showTime(run.time) + (run.record ? "   🏆" : "");
+      }
+      showBest();
+    }
+
+    // The labels under the two play buttons: your best climb, and the stars collected in easy mode.
+    function showBest() {
+      const best = loadNumber(SAVE_BEST_TIME);
+      const stars = Math.floor(loadNumber(SAVE_STARS));
+      bestLabel.hidden = best === 0;
+      bestLabel.textContent = "🏆 " + showTime(best) + "  🍌 " + Math.floor(loadNumber(SAVE_BEST_BANANAS));
+      starsLabel.hidden = stars === 0;
+      starsLabel.textContent = "🌟 " + stars;
+    }
+
+    // ====================================================================
+    // START-UP. Runs once when the page loads.
+    // ====================================================================
+    newRun(favorite());
+    showBest();
+    requestAnimationFrame(frame);                                         // start the game loop
+  </script>
+</body>
+</html>
