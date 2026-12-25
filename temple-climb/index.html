@@ -444,7 +444,8 @@
     //   t   a light on the wall           c   a fire bowl. He lights it as he passes, and in
     //   w   a window                          hard mode he comes back here when he runs out of hearts.
     //   s   where the climber starts      g   the golden banana
-    //   f   the big friend who waits at the top
+    //   f   the big friend who waits at the top. Keep him within 5 letters of the golden banana,
+    //       or he won't fit on a phone that is held upright.
     //   *   the photo on the map is taken here
     //   1 2 3...  scenery: trees and so on. What they are depends on the place (see LOOKS).
     //   SURPRISES. Tap one and see:       x   a treasure chest
@@ -582,8 +583,8 @@
               ......................................
               .........................g............
               ......................................
-              .......................C..............
-              .....................o.#####.f........
+              .......................C...f..........
+              .....................o.#####..........
               ..................b.###########.......
               ........oo.....o.###############......
               <..c..A....B.o##################......
@@ -702,10 +703,10 @@
               ............o.....................
               .................g................
               ..................................
-              ........oo........................
+              ........oo.........f..............
               .......o..B....#####..............
               .........uuu......................
-              <..c.oA..........5.....f...6......
+              <..c.oA..........5.........6......
               ##############################....
               ##############################....
               ##############################....
@@ -800,7 +801,7 @@
               .........|...o..g...................
               .........|..........................
               .......oo|..........................
-              ......o..B......3......f............
+              ......o..B......3..f................
               .............################.......
               <.c..A.......################.......
               ######.......################.......
@@ -889,7 +890,7 @@
               ........................og............
               ......................................
               .......................C..3...........
-              ......................#####..f........
+              ......................#####.f.........
               ..................b.############......
               .................#################....
               ........ooo....###################....
@@ -1252,6 +1253,9 @@
         console.warn("PLACES, " + place + ": no g, so there is no golden banana to reach. It has been put at the far end.");
         const last = level.rooms[level.rooms.length - 1];
         level.goal = { x: last.right - 2.5, y: (last.bottom + last.top) / 2 };
+      }
+      if (level.friend && Math.abs(level.friend.x - level.goal.x) > 5) {
+        console.warn("PLACES, " + place + ": the f is more than 5 letters from the g, so a phone held upright can't show them both.");
       }
     }
 
@@ -3072,6 +3076,8 @@
     // What each kind of room is built of.
     //   light, dark: the color at the surface, and deep inside     paint: how to paint one block
     //   wall: how to paint the wall behind him, in rooms that are inside     bare: nothing grows on top of it
+    //   edges: the colors of the sunny side and the shady side, where the usual warm ones look wrong
+    const COLD_EDGES = ["rgba(240, 247, 255, 0.5)", "rgba(44, 58, 128, 0.26)"];
     const BUILT_OF = {
       earth: { light: [146, 100, 62], dark: [54, 38, 36], paint: paintSoil },
       stone: { light: [205, 182, 136], dark: [62, 54, 60], paint: paintBricks, wall: paintBrickWall },
@@ -3079,8 +3085,8 @@
       wood: { light: [194, 136, 86], dark: [70, 46, 44], paint: paintBoards, wall: paintShipWall, bare: true },
       tower: { light: [252, 247, 236], dark: [128, 118, 134], paint: paintStripes, wall: paintTowerWall, bare: true },
       bark: { light: [172, 118, 82], dark: [136, 88, 64], paint: paintBark, wall: paintTreeWall },
-      snow: { light: [156, 174, 210], dark: [50, 58, 102], paint: paintRock },
-      ice: { light: [186, 234, 252], dark: [54, 100, 166], paint: paintIce, wall: paintIceWall },
+      snow: { light: [156, 174, 210], dark: [50, 58, 102], paint: paintRock, edges: COLD_EDGES },
+      ice: { light: [186, 234, 252], dark: [54, 100, 166], paint: paintIce, wall: paintIceWall, edges: COLD_EDGES },
     };
 
     function builtOf(col) {
@@ -3105,7 +3111,7 @@
         shadow.addColorStop(0, "rgba(16, 10, 22, " + dark + ")");
         shadow.addColorStop(1, "rgba(16, 10, 22, 0)");
         pen.fillStyle = shadow;
-        pen.fillRect(x, y, s + 1, s + 1);
+        pen.fillRect(x, y, s, s);
       }
 
       if (!square) return;                                                // a stone frame round a square window
@@ -3342,26 +3348,27 @@
       const inside = level.columns[col].room.inside;
       const openRight = level.columns[col + 1] && !solid(col + 1, row);
       const openLeft = level.columns[col - 1] && !solid(col - 1, row);
+      const [sunny, shady] = builtOf(col).edges || ["rgba(255, 236, 184, 0.4)", "rgba(30, 18, 34, 0.3)"];
       if (openRight) {                                                    // the sun is on the right
-        pen.fillStyle = "rgba(255, 236, 184, 0.4)";
-        pen.fillRect(x + s * 0.93, y, s * 0.07, s + 1);
+        pen.fillStyle = sunny;
+        pen.fillRect(x + s * 0.93, y, s * 0.07, s);
       }
       if (openLeft) {
-        pen.fillStyle = "rgba(30, 18, 34, 0.3)";
-        pen.fillRect(x, y, s * 0.12, s + 1);
+        pen.fillStyle = shady;
+        pen.fillRect(x, y, s * 0.12, s);
       }
       if (!solid(col, row - 1)) {
         const shade = pen.createLinearGradient(0, y + s * 0.4, 0, y + s);
         shade.addColorStop(0, "rgba(24, 14, 28, 0)");
         shade.addColorStop(1, "rgba(24, 14, 28, 0.55)");
         pen.fillStyle = shade;
-        pen.fillRect(x, y, s + 1, s);
+        pen.fillRect(x, y, s, s);
         if (LOOKS[place].under && !builtOf(col).bare) LOOKS[place].under(pen, col, row, x, y + s, s, inside);
       }
       if (solid(col, row + 1)) return;
       if (builtOf(col).bare) {                                            // wood and plaster just catch the light
         pen.fillStyle = "rgba(255, 244, 214, 0.55)";
-        pen.fillRect(x, y, s + 1, s * 0.09);
+        pen.fillRect(x, y, s, s * 0.09);
       } else {
         LOOKS[place].cover(pen, col, row, x, y, s, inside);
       }
@@ -3415,7 +3422,7 @@
     function paintGrass(pen, col, row, x, y, s, inside) {
       if (inside) {                                                       // indoors: worn, dusty stone with only a little moss
         pen.fillStyle = "rgba(255, 240, 205, 0.42)";
-        pen.fillRect(x, y, s + 1, s * 0.12);
+        pen.fillRect(x, y, s, s * 0.12);
         if (hash(col, row, 80) > 0.3) return;
       }
       paintLumps(pen, col, row, x, y, s, inside ? "#4d7a46" : "#3f8f3f", 1, 0);
