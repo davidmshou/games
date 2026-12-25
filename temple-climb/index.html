@@ -3127,7 +3127,7 @@
       const brick = Math.floor((col + (row & 1)) / 2);
       const tint = hash(brick, row, 41) * 0.35;
       pen.fillStyle = mixColor([112, 98, 92], [84, 74, 78], tint * 2);
-      pen.fillRect(x, y, s + 1, s + 1);
+      pen.fillRect(x, y, s + 1, s);
       pen.fillStyle = "rgba(30, 22, 30, 0.35)";                           // the joints between the bricks
       pen.fillRect(x, y + s - s * 0.05, s + 1, s * 0.05);
       if (((col + (row & 1)) & 1) === 0) pen.fillRect(x, y, s * 0.05, s);
@@ -3143,7 +3143,7 @@
       shine.addColorStop(0.7, "rgba(" + middle + ", 0.5)");
       shine.addColorStop(1, "rgba(30, 22, 30, 0.6)");
       pen.fillStyle = shine;
-      pen.fillRect(x, y, s, s + 1);
+      pen.fillRect(x, y, s, s);
       if (row % 3 === 0) {
         pen.fillStyle = "rgba(40, 30, 36, 0.4)";
         pen.fillRect(x, y + s * 0.42, s, s * 0.08);
@@ -3155,7 +3155,7 @@
       for (let half = 0; half < 2; half++) {
         const board = Math.floor((col + half * 3 + row * 2) / 6);
         pen.fillStyle = mixColor([138, 98, 72], [100, 68, 58], hash(board, row * 2 + half, 43));
-        pen.fillRect(x, y + half * s / 2, s + 1, s / 2 + 1);
+        pen.fillRect(x, y + half * s / 2, s + 1, s / 2 + 1 - half);
         pen.fillStyle = "rgba(34, 18, 22, 0.42)";
         pen.fillRect(x, y + (half + 1) * s / 2 - s * 0.05, s + 1, s * 0.05);
         if ((col + half * 3 + row * 2) % 6 === 0) {
@@ -3170,13 +3170,13 @@
     function paintTowerWall(pen, col, row, x, y, s) {
       const brick = Math.floor((col + (row & 1)) / 2);
       pen.fillStyle = mixColor([214, 190, 170], [190, 164, 150], hash(brick, row, 42));
-      pen.fillRect(x, y, s + 1, s + 1);
+      pen.fillRect(x, y, s + 1, s);
       pen.fillStyle = "rgba(92, 52, 58, 0.22)";
       pen.fillRect(x, y + s * 0.95, s + 1, s * 0.05);
       if (((col + (row & 1)) & 1) === 0) pen.fillRect(x, y, s * 0.05, s);
       if (row % 6 === 0) {                                                // a red band, like outside
         pen.fillStyle = "rgba(196, 74, 72, 0.4)";
-        pen.fillRect(x, y, s + 1, s + 1);
+        pen.fillRect(x, y, s, s);
       }
     }
 
@@ -4175,14 +4175,14 @@
     // The inside of a hollow tree: pale old wood.
     function paintTreeWall(pen, col, row, x, y, s) {
       pen.fillStyle = mixColor([150, 108, 78], [126, 86, 66], hash(col, Math.floor(row / 4), 44));
-      pen.fillRect(x, y, s + 1, s + 1);
+      pen.fillRect(x, y, s + 1, s);
       const wave = (i, high) => (i + 0.5) / 3 + Math.sin(high * 0.6 + col * 1.9 + i * 2.2) * 0.11;
       pen.strokeStyle = "rgba(70, 38, 34, 0.32)";
       pen.lineWidth = s * 0.04;
       for (let i = 0; i < 3; i++) {
         pen.beginPath();
-        pen.moveTo(x + s * wave(i, row + 1), y - 1);
-        pen.quadraticCurveTo(x + s * wave(i, row + 0.5), y + s * 0.5, x + s * wave(i, row), y + s + 1);
+        pen.moveTo(x + s * wave(i, row + 1), y);
+        pen.quadraticCurveTo(x + s * wave(i, row + 0.5), y + s * 0.5, x + s * wave(i, row), y + s);
         pen.stroke();
       }
       if (hash(col, row, 45) > 0.94) {                                    // rings where a branch used to be
