@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<!--
+  BALLOON FRIENDS  (balloon-friends/index.html in the `games` repo)
+
+  What it is: The big brother of Balloon Pop, for little kids. Pick an animal
+  to be the pilot of a hot-air balloon. Then pop balloons. Some carry an animal:
+  pop that one and the animal parachutes down and climbs aboard. With four
+  friends aboard, the hot-air balloon flies everybody to the next place:
+  meadow, beach, snowy mountains, the moon, and round again.
+  Nobody can lose and there is no timer.
+
+  The balloons:
+    plain          one tap, pop
+    gold star      stars rain down (tap those too)
+    giant          has a face; swells up at every tap, bursts into little ones
+    rainbow        sends out a ring that pops everything it touches
+    swirly         comes undone and whizzes around with a rude noise
+    with an animal the animal parachutes down and climbs aboard
+
+  Controls:
+    Touch / mouse: tap a balloon, or slide a finger across several.
+                   Tap the animals, the pilot and the sun as well.
+    Keyboard:      Space or Enter starts, picks the pilot you had last time,
+                   and then pops a balloon (one with an animal first).
+                   Escape goes back to the start screen.
+    Buttons:       big green button = play
+                   small pause button (top right) = back to the start screen
+                   house (bottom left of the start screen) = back to all games
+
+  Ideas for what to add next:
+    - Music, with a mute button for parents.
+    - More places (under the sea, a jungle, a city at night).
+    - Things to tap on the ground (the snowman, the rocket, the sandcastle).
+    - An album with a picture of every friend who has flown along.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7cc8ff">
+  <!-- Full screen on phones: when this page is added to the Home Screen, these
+       lines make it open like an app, with no address bar or browser buttons. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Balloon Friends">
+  <title>Balloon Friends</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪂</text></svg>">
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }      /* lets JavaScript hide things with  element.hidden = true  */
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+
+    body {
+      background: #7cc8ff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      /* Stop the browser from scrolling, zooming, selecting text or showing
+         pop-up menus while small fingers are tapping. */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #game {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* "🎈 12" in the top left corner, on a white pill so it also shows on the moon's dark sky */
+    #counter {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      padding: 4px 16px 4px 10px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.65);
+      font-size: clamp(1.5rem, 5.5vmin, 2.4rem);
+      font-weight: 800;
+      color: #2b2d42;
+      pointer-events: none;                     /* taps pass through to the balloons underneath */
+    }
+    #count { display: inline-block; }
+
+    #pauseButton {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.65);
+      cursor: pointer;
+    }
+    #pauseButton svg { width: 100%; height: 100%; fill: #2b2d42; }
+
+    /* Both screens lie on top of the canvas, see-through so the game shows behind. */
+    .screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    #playButton {
+      width: min(50vmin, 260px);
+      height: min(50vmin, 260px);
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: #34c759;
+      box-shadow: 0 10px 0 #1f9a40;
+      cursor: pointer;
+      animation: pulse 0.9s ease-in-out infinite alternate;
+    }
+    #playButton svg { width: 100%; height: 100%; fill: white; }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.08); }
+    }
+
+    #homeButton {
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.8);
+      font-size: 34px;
+      text-decoration: none;
+    }
+
+    /* The pilots. resize() works out --cell (the size of one card) and --across (how many side by side). */
+    #pilots {
+      display: grid;
+      grid-template-columns: repeat(var(--across, 2), var(--cell, 150px));
+      gap: 12px;
+    }
+    .pilot {
+      width: var(--cell, 150px);
+      height: var(--cell, 150px);
+      padding: 0;
+      border: 6px solid transparent;
+      border-radius: 28px;
+      background: rgba(255, 255, 255, 0.92);
+      cursor: pointer;
+    }
+    .pilot.last { border-color: #34c759; }      /* the one you flew with last time */
+    .pilot:active { transform: scale(0.94); }
+    .pilot canvas { display: block; width: 100%; height: 100%; }
+
+    button:focus-visible, a:focus-visible { outline: 5px solid #2b2d42; outline-offset: 4px; }
+  </style>
+</head>
+
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="counter">🎈 <span id="count">0</span></div>
+
+  <button id="pauseButton" aria-label="Pause" hidden>
+    <svg viewBox="0 0 100 100"><rect x="30" y="28" width="14" height="44" rx="4"/><rect x="56" y="28" width="14" height="44" rx="4"/></svg>
+  </button>
+
+  <div id="startScreen" class="screen">
+    <button id="playButton" aria-label="Play">
+      <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+    </button>
+    <a id="homeButton" href="../index.html" aria-label="Back to all games">🏠</a>
+  </div>
+
+  <div id="pilotScreen" class="screen" hidden>
+    <div id="pilots"></div>                     <!-- filled by makePilotButtons() -->
+  </div>
+
+  <script>
+    // ====================================================================
+    // SETTINGS. Safe numbers to play with: change one, save, refresh.
+    // ====================================================================
+    const MAX_BALLOONS = 8;       // how many balloons can be in the sky at once
+    const SLOWEST = 0.09;         // balloon speed, in "screens per second"
+    const FASTEST = 0.16;
+    const FRIENDS_PER_TRIP = 4;   // animals to collect before the hot-air balloon leaves (1 to 4)
+    const TAPS_FOR_GIANT = 3;     // taps until a giant balloon bursts
+    const BABIES = 6;             // little balloons that come out of it
+    const STARS_PER_GOLD = 24;    // stars that rain down when a gold balloon pops
+    const CELEBRATE_EVERY = 10;   // a celebration every this many pops
+    const PARTY_SECONDS = 1.5;    // how long the big 🎉 stays on screen
+    const FLIGHT_SECONDS = 8;     // how long the trip to the next place takes
+    const HINT_AFTER = 5;         // seconds without a tap before a hand shows what to do
+    const CONFETTI_PER_POP = 16;
+    const GOLD = "#ffb800";
+    const COLORS = ["#ff5d5d", "#ff9f1c", "#ffd23f", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];
+
+    // Which balloons come up, and how often. Think of a bag of marbles: we put
+    // this many of each in, shake it, and take them out one by one. When the bag
+    // is empty we fill it again. That way every kind is sure to turn up soon,
+    // which plain dice-rolling can't promise.
+    const BAG = { plain: 9, gold: 2, zoomer: 2, giant: 2, rainbow: 1 };
+
+    // All of your games share one storage area on github.io, so each saved
+    // thing starts with the game's name to avoid mix-ups.
+    const SAVE = "games.balloon-friends.";
+
+    // ====================================================================
+    // THE ANIMALS. One line each. drawAnimal() further down reads this table.
+    //   fur, light: the main color, and the paler one for face and belly
+    //   voice:      little slides [from pitch, to pitch, seconds], played in a row
+    // ====================================================================
+    const ANIMALS = {
+      monkey:   { fur: "#8a5a3c", light: "#f6cfa3", voice: [[420, 640, 0.12], [420, 700, 0.12], [480, 800, 0.16]] },
+      gorilla:  { fur: "#4a4e5c", light: "#8d92a3", voice: [[170, 240, 0.18], [170, 260, 0.22]] },
+      lion:     { fur: "#ffc048", light: "#fff0cf", voice: [[150, 260, 0.2], [260, 130, 0.35]] },
+      elephant: { fur: "#8fa9c4", light: "#c3d3e3", voice: [[380, 720, 0.14], [720, 560, 0.35]] },
+      panda:    { fur: "#ffffff", light: "#ffffff", voice: [[330, 420, 0.15], [420, 330, 0.18]] },
+      bunny:    { fur: "#f7d9e3", light: "#ffffff", voice: [[900, 1250, 0.07], [900, 1350, 0.07], [950, 1450, 0.08]] },
+      frog:     { fur: "#62c554", light: "#d6f5b5", voice: [[180, 330, 0.1], [160, 380, 0.14]] },
+      dragon:   { fur: "#9a6bea", light: "#ffe29a", voice: [[300, 520, 0.12], [520, 260, 0.2], [300, 620, 0.16]] },
+    };
+    const NAMES = Object.keys(ANIMALS);         // ["monkey", "gorilla", ...]  like list(ANIMALS) in Python
+
+    // ====================================================================
+    // THE PLACES, in the order they are visited. `paint` draws the scenery;
+    // those functions are near the end of the file.
+    // ====================================================================
+    const PLACES = [
+      { name: "meadow", sky: ["#6cc0ff", "#e2f5ff"], paint: paintMeadow },
+      { name: "beach",  sky: ["#ff9a76", "#ffe9b0"], paint: paintBeach },
+      { name: "snow",   sky: ["#8fb4ea", "#f3f8ff"], paint: paintSnow },
+      { name: "moon",   sky: ["#141a45", "#4b3f8f"], paint: paintMoon, dark: true },
+    ];
+
+    // ====================================================================
+    // PAGE ELEMENTS
+    // ====================================================================
+    const canvas = document.getElementById("game");
+    const gamePen = canvas.getContext("2d");
+    let ctx = gamePen;                          // the pen we draw with now (the pilot cards borrow it for a moment)
+    const startScreen = document.getElementById("startScreen");
+    const pilotScreen = document.getElementById("pilotScreen");
+    const pilotGrid = document.getElementById("pilots");
+    const playButton = document.getElementById("playButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const countLabel = document.getElementById("count");
+
+    // ====================================================================
+    // STATE. Everything the game remembers while it runs.
+    // ====================================================================
+    let state = "start";         // "start" → "choosing" (who is the pilot?) → "playing"
+    let phase = "gathering";     // the trip: "gathering" friends → "ready" (hooray!) → "flying" → "gathering"
+    let phaseTime = 0;           // seconds since that phase began
+    let clock = 0;               // seconds since the page opened; makes things bob and blink
+    let balloons = [];           // the balloons in the sky
+    let friends = [];            // animals outside: parachuting, hopping, jumping aboard, or leaving
+    let aboard = [];             // names of the friends in the basket
+    let zoomers = [];            // balloons that came undone and are whizzing about
+    let rings = [];              // the rings that rainbow balloons send out
+    let confetti = [];
+    let stars = [];
+    let bag = [];                // see BAG above
+    let popped = Number(load("popped")) || 0;                                    // "a || b" means: a, or b if a is empty
+    let pilot = NAMES.includes(load("pilot")) ? load("pilot") : "monkey";
+    let placeNumber = Math.max(0, PLACES.findIndex((p) => p.name === load("place")));
+    let oldPlaceNumber = placeNumber;           // where we came from, while flying
+    let air = 0;                 // how full the hot-air balloon looks: 0 = floppy, 1 = ready to fly
+    let cheer = 0;               // seconds left of the pilot throwing his arms up
+    let shipWobble = 0;          // seconds left of the hot-air balloon wobbling after a tap
+    let sunSpin = 0;             // seconds left of the sun twirling after a tap
+    let partyTime = 0;           // seconds left to show the big 🎉
+    let idle = 0;                // seconds since the last tap
+    let spawnTimer = 0;          // seconds until the next balloon
+    let friendTimer = 2;         // seconds until the next balloon with an animal
+    let streak = 0;              // pops in quick succession; each one plays a higher note
+    let streakTime = 0;
+    let width = 0;               // screen size in pixels, set by resize()
+    let height = 0;
+    let audio = null;            // the sound system; created on the first tap
+    let speaker = null;          // everything we play goes through here
+    let lastBloop = 0;
+    let lastTime = 0;
+    const fingers = new Map();   // every finger on the glass: its id → where it was, and what it touched last
+
+    // ====================================================================
+    // SAVING. It can be blocked (private browsing, for example), so every use
+    // is wrapped in try/catch: if it fails, the game carries on without.
+    // ====================================================================
+    function load(name) {
+      try { return localStorage.getItem(SAVE + name); } catch (error) { return null; }
+    }
+    function save(name, value) {
+      try { localStorage.setItem(SAVE + name, value); } catch (error) { /* not saved; that's fine */ }
+    }
+
+    // ====================================================================
+    // LITTLE HELPERS
+    // ====================================================================
+    function pick(list) { return list[Math.floor(Math.random() * list.length)]; }     // Python's random.choice
+    function between(a, b) { return a + Math.random() * (b - a); }                     // Python's random.uniform
+    function clamp(n, low, high) { return Math.max(low, Math.min(high, n)); }
+    function mix(a, b, t) { return a + (b - a) * t; }                                  // t = 0 gives a, 1 gives b, 0.5 the middle
+    function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }             // 0 to 1, but starting and stopping gently
+
+    // Blend two colors like "#ff8800".
+    function mixColor(one, two, t) {
+      const part = (color, i) => parseInt(color.slice(i, i + 2), 16);                  // "ff" → 255
+      return "rgb(" + [1, 3, 5].map((i) => Math.round(mix(part(one, i), part(two, i), t))).join(",") + ")";
+    }
+
+    // ====================================================================
+    // SCREEN SIZE. Runs at the start and whenever the window changes
+    // (including when a phone or iPad is rotated).
+    // ====================================================================
+    function resize() {
+      const sharpness = Math.min(window.devicePixelRatio || 1, 2);   // real pixels per CSS pixel; more than 2 only costs speed
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * sharpness);
+      canvas.height = Math.round(height * sharpness);
+      gamePen.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+
+      // The pilot cards: try 2, 3, 4 and 8 side by side, and keep whichever makes them biggest.
+      let best = 0;
+      for (const across of [2, 3, 4, 8]) {
+        const down = Math.ceil(NAMES.length / across);
+        const cell = Math.min((width - 40) / across, (height - 110) / down, 232) - 12;
+        if (cell > best) {
+          best = cell;
+          pilotGrid.style.setProperty("--across", across);
+          pilotGrid.style.setProperty("--cell", Math.floor(cell) + "px");
+        }
+      }
+    }
+
+    // ====================================================================
+    // WHERE THINGS ARE. Positions are stored as FRACTIONS of the screen
+    // (x 0 = left, 1 = right; y 0 = top, 1 = bottom), so the game fits any
+    // screen and survives rotation. These functions turn them into pixels.
+    // Drawing and tap-checking both use them, so they always agree.
+    // ====================================================================
+    function spotOf(b) {
+      const r = Math.max(44, Math.min(width, height) * 0.085) * b.size;
+      const room = Math.max(0, width - r * 2.6);                     // keeps the whole balloon on screen
+      return {
+        r: r,
+        x: width / 2 + (b.x - 0.5) * room + Math.sin(b.sway) * r * 0.25,
+        y: b.y * height,
+      };
+    }
+
+    // The animal hanging from a balloon: r is the radius of its head.
+    function passengerSpot(b) {
+      const s = spotOf(b);
+      return { x: s.x + Math.sin(b.sway - 0.7) * s.r * 0.12, y: s.y + s.r * 2.3, r: s.r * 0.5 };
+    }
+
+    function groundY() { return height - Math.max(64, height * 0.14); }
+
+    // Everything about the hot-air balloon is measured in `big`: basket, heads, the lot.
+    // home = 0: parked on the ground. home = 1: up in the middle of the screen, flying.
+    function shipSpot() {
+      const big = Math.min(width * 0.95, height * 0.68);
+      const parkedX = Math.min(width * 0.74, width - big * 0.36);
+      const parkedY = groundY() + (height - groundY()) * 0.35;
+      const up = flightHeight();
+      return {
+        big: big,
+        x: mix(parkedX, width / 2, up) + (up > 0 ? Math.sin(clock * 0.9) * big * 0.05 * up : 0),
+        y: mix(parkedY, height / 2 + big * 0.6, up) + Math.sin(clock * 1.6) * big * 0.02 * up,
+        head: big * 0.066,
+      };
+    }
+
+    // Seat 0 is the pilot, in the middle. Then left, right, and two behind.
+    const SEATS = [[0, 0], [-0.15, 0], [0.15, 0], [-0.078, 1], [0.078, 1]];
+    function seatSpot(seat) {
+      const s = shipSpot();
+      const [across, row] = SEATS[Math.min(seat, SEATS.length - 1)];
+      return { x: s.x + across * s.big, y: s.y - s.big * (0.17 + 0.055 + row * 0.1), r: s.head };
+    }
+
+    // 0 on the ground, 1 in the air: up in the first quarter of the trip, down in the last.
+    function flightHeight() {
+      if (phase !== "flying") return 0;
+      const t = phaseTime / FLIGHT_SECONDS;
+      return t < 0.5 ? smooth(t / 0.25) : smooth((1 - t) / 0.25);
+    }
+
+    function sunSpot() {
+      const r = Math.min(width, height) * 0.1;
+      return { x: width * 0.2, y: Math.max(height * 0.24, r + 90), r: r };
+    }
+
+    // ====================================================================
+    // NEW BALLOONS
+    // ====================================================================
+    function nextKind() {
+      if (bag.length === 0) {
+        for (const kind in BAG) for (let i = 0; i < BAG[kind]; i++) bag.push(kind);
+        for (let i = bag.length - 1; i > 0; i--) {                   // shuffle (Python has random.shuffle for this)
+          const j = Math.floor(Math.random() * (i + 1));
+          [bag[i], bag[j]] = [bag[j], bag[i]];                       // swap two, just like in Python
+        }
+      }
+      return bag.pop();
+    }
+
+    function addBalloon(kind, friend) {
+      const balloon = {
+        kind: kind,                                                  // "plain", "gold", "giant", "rainbow", "zoomer" or "friend"
+        friend: friend,                                              // which animal hangs from it, if any
+        x: Math.random(),
+        y: 0,
+        size: { gold: 1.3, giant: 1.7, rainbow: 1.3, friend: 1.15 }[kind] || between(1, 1.3),
+        speed: kind === "giant" || kind === "friend" ? SLOWEST * 0.85 : between(SLOWEST, FASTEST),
+        color: kind === "gold" ? GOLD : pick(COLORS),
+        sway: Math.random() * 6,
+        taps: 0,                                                     // how often a giant one has been tapped
+        wobble: 0,                                                   // seconds left of jiggling after a tap
+        pushX: 0,                                                    // a shove that dies away (the babies of a giant get one)
+        pushY: 0,
+        born: clock,
+      };
+      balloon.y = 1 + (spotOf(balloon).r * 1.1) / height;            // just below the bottom edge
+      // Balloons rising in front of the basket hide the crew, so most of those try another spot.
+      const ship = shipSpot();
+      const hides = () => Math.abs(spotOf(balloon).x - ship.x) < ship.big * 0.3;
+      if (hides() && Math.random() < 0.7) balloon.x = Math.random();
+      if (hides() && Math.random() < 0.7) balloon.x = Math.random();
+      balloons.push(balloon);
+      // Whatever is last in the list is drawn on top and gets the tap first: that should be the one with the animal.
+      balloons.sort((a, b) => (a.friend ? 1 : 0) - (b.friend ? 1 : 0));
+      return balloon;
+    }
+
+    // An animal that isn't in the game right now (not the pilot, not aboard, not on its way).
+    function someoneNew() {
+      const busy = [pilot].concat(aboard, friends.map((f) => f.name), balloons.map((b) => b.friend));
+      return pick(NAMES.filter((name) => !busy.includes(name)));
+    }
+
+    // Animals who still count for this trip: aboard, on the way there, or hanging from a balloon.
+    function friendsComing() {
+      return aboard.length + friends.filter((f) => f.doing !== "leaving").length +
+        balloons.filter((b) => b.friend).length;
+    }
+
+    // ====================================================================
+    // POPPING
+    // ====================================================================
+    // A finger touched this balloon. What happens depends on its kind.
+    function touchBalloon(b) {
+      if (b.kind === "giant" && b.taps < TAPS_FOR_GIANT - 1) {       // not yet: it only swells
+        b.taps += 1;
+        b.size *= 1.14;
+        b.wobble = 0.5;
+        playSlide(300 + 160 * b.taps, 520 + 260 * b.taps, 0.22, 0.2, "sine", 0);     // a rubbery squeak
+        return;
+      }
+      popBalloon(b);
+    }
+
+    function popBalloon(b) {
+      const i = balloons.indexOf(b);
+      if (i === -1) return;                                          // already gone
+      balloons.splice(i, 1);
+      const s = spotOf(b);
+
+      // Pops soon after each other climb up a scale. This scale has five notes
+      // (C D E G A), and any of them sound nice together, in any order.
+      const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+      streak = streakTime > 0 ? Math.min(streak + 1, SCALE.length - 1) : 0;
+      streakTime = 1.3;
+      playNote(SCALE[streak], 0, 0.13);
+
+      if (b.kind === "zoomer") {
+        untie(b, s);
+      } else {
+        burst(s.x, s.y, CONFETTI_PER_POP, b.color);
+        bloop(between(450, 850), 0.35);
+      }
+      if (b.kind === "gold") starShower();
+      if (b.kind === "giant") releaseBabies(b, s);
+      if (b.kind === "rainbow") {
+        rings.push({ x: s.x / width, y: s.y / height, r: s.r, born: clock });
+        playTune([523, 659, 784, 1047, 1319], 0.07, 0.12);
+      }
+      if (b.friend) freeFriend(b);
+
+      cheer = 0.7;
+      popped += 1;
+      save("popped", popped);
+      showCount(true);
+      if (popped % CELEBRATE_EVERY === 0) celebrate();               // % is the remainder: true at 10, 20, 30...
+    }
+
+    function releaseBabies(b, s) {
+      boom();
+      burst(s.x, s.y, 40, b.color);
+      for (let i = 0; i < BABIES; i++) {
+        const baby = addBalloon("plain");
+        const angle = (i / BABIES) * Math.PI * 2;                    // spread evenly round a circle
+        baby.size = 0.85;
+        baby.x = clamp(b.x, 0, 1);
+        baby.y = b.y;
+        baby.pushX = Math.cos(angle) * 0.9;
+        baby.pushY = Math.sin(angle) * 0.45;
+      }
+    }
+
+    // The swirly balloon: let go of the knot and off it goes. PFFFRRRT!
+    function untie(b, s) {
+      zoomers.push({ x: s.x, y: s.y, r: s.r, color: b.color, angle: between(-2.6, -0.5), turn: 0, puff: 0, life: 1 });
+      raspberry();
+    }
+
+    // The animal lets go of its popped balloon and opens a parachute.
+    function freeFriend(b) {
+      const s = passengerSpot(b);
+      friends.push({
+        name: b.friend,
+        doing: "falling",                                            // "falling" → "hopping" → "jumping" → aboard. Later: "leaving"
+        x: s.x / width,
+        y: s.y / height,
+        time: 0,                                                     // seconds since it began doing that
+        spin: 0,                                                     // seconds left of a twirl after a tap
+        chute: b.color,
+      });
+      playVoice(b.friend, 0.12);
+    }
+
+    function starShower() {
+      for (let i = 0; i < STARS_PER_GOLD; i++) {
+        stars.push({
+          x: Math.random() * width,
+          y: -Math.random() * height,                                // at different heights above the screen, so they arrive over time
+          speed: height * between(0.35, 0.65),
+          size: Math.min(width, height) * between(0.04, 0.065),
+          turn: between(-2, 2),
+        });
+      }
+      playTune([1319, 1568, 2093], 0.12, 0.16);
+    }
+
+    function celebrate() {
+      for (let i = 0; i < 5; i++) {
+        burst(width * (0.1 + 0.2 * i), height * between(0.3, 0.6), CONFETTI_PER_POP, pick(COLORS));
+      }
+      playTune([523, 659, 784, 1047], 0.12, 0.16);
+      partyTime = PARTY_SECONDS;
+    }
+
+    function burst(x, y, howMany, mainColor) {
+      for (let i = 0; i < howMany; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = between(150, 500);
+        confetti.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 200,
+          size: between(6, 14),
+          color: Math.random() < 0.5 ? mainColor : pick(COLORS),
+          life: 1,
+        });
+      }
+    }
+
+    function showCount(bump) {
+      countLabel.textContent = popped;
+      if (bump && countLabel.animate) {
+        countLabel.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], 200);
+      }
+    }
+
+    // ====================================================================
+    // THE GAME LOOP. The browser calls frame() just before every screen
+    // refresh: update the world a tiny bit, then draw all of it again.
+    // ====================================================================
+    function frame(now) {
+      // dt = seconds since the last frame. Multiplying every movement by dt keeps
+      // the speed the same on a 60Hz iPad and a 480Hz monitor.
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
+      draw();
+      if (state === "choosing") drawPilotCards();
+      requestAnimationFrame(frame);
+    }
+
+    function update(dt) {
+      clock += dt;
+      idle += dt;
+      // Countdowns: each goes to 0 and stays there.
+      cheer = Math.max(0, cheer - dt);
+      shipWobble = Math.max(0, shipWobble - dt);
+      sunSpin = Math.max(0, sunSpin - dt);
+      partyTime = Math.max(0, partyTime - dt);
+      streakTime = Math.max(0, streakTime - dt);
+
+      updateTrip(dt);
+      updateBalloons(dt);
+      updateFriends(dt);
+      updateZoomers(dt);
+
+      for (const c of confetti) {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vy += 900 * dt;                                            // gravity
+        c.life -= dt * 1.4;
+      }
+      confetti = confetti.filter((c) => c.life > 0);
+
+      for (const s of stars) s.y += s.speed * dt;
+      stars = stars.filter((s) => s.y < height + s.size);
+    }
+
+    // The trip is a "state machine": it is always in exactly one phase, and each
+    // phase knows when it is over and which one comes next.
+    function updateTrip(dt) {
+      phaseTime += dt;
+      // The hot-air balloon fills up a bit with every friend aboard. Each frame it
+      // moves part of the way to how full it should be, which looks soft.
+      const fullness = phase === "gathering" ? aboard.length / FRIENDS_PER_TRIP : 1;
+      air += (fullness - air) * Math.min(1, dt * 2.5);
+
+      if (phase === "gathering" && aboard.length >= FRIENDS_PER_TRIP) {
+        setPhase("ready");
+        celebrate();
+        whoosh(1.4);
+      } else if (phase === "ready" && phaseTime > 1.6) {
+        oldPlaceNumber = placeNumber;
+        placeNumber = (placeNumber + 1) % PLACES.length;             // after the last place comes the first
+        save("place", PLACES[placeNumber].name);
+        setPhase("flying");
+        whoosh(2.5);
+        playTune([392, 523, 659, 784, 659, 784, 1047], 0.16, 0.15);
+      } else if (phase === "flying" && phaseTime >= FLIGHT_SECONDS) {
+        setPhase("gathering");
+        oldPlaceNumber = placeNumber;
+        friendTimer = 3.5;
+        const s = shipSpot();
+        burst(s.x, s.y - s.big * 0.3, 40, pick(COLORS));
+        playTune([784, 659, 784, 1047], 0.13, 0.16);
+        // Everybody out! They go left and right in turn, one after the other.
+        aboard.forEach((name, i) => {
+          friends.push({
+            name: name, doing: "leaving", x: seatSpot(i + 1).x / width, y: 0,
+            time: -0.25 * i, spin: 0, way: i % 2 ? 1 : -1,           // time below 0 = still waiting for its turn
+          });
+        });
+        aboard = [];
+      }
+    }
+
+    function setPhase(name) {
+      phase = name;
+      phaseTime = 0;
+    }
+
+    function updateBalloons(dt) {
+      for (const b of balloons) {
+        b.y += (b.pushY - b.speed) * dt;
+        b.x = clamp(b.x + b.pushX * dt, 0, 1);
+        const slowdown = Math.exp(-4 * dt);                          // the shove dies away, equally fast at any frame rate
+        b.pushX *= slowdown;
+        b.pushY *= slowdown;
+        b.sway += dt * 1.5;
+        b.wobble = Math.max(0, b.wobble - dt);
+      }
+
+      // Keep the ones that haven't floated off the top, passengers included.
+      balloons = balloons.filter((b) => b.y * height > -spotOf(b).r * (b.friend ? 4.5 : 2.5));
+
+      // The rings of rainbow balloons grow, and pop whatever they reach.
+      for (const ring of rings) {
+        ring.r += Math.max(width, height) * 0.75 * dt;
+        for (const b of balloons.slice()) {                          // slice() = a copy, because popping changes the list
+          const s = spotOf(b);
+          const reached = Math.hypot(s.x - ring.x * width, s.y - ring.y * height) < ring.r;
+          if (reached && b.born < ring.born && s.y < height) popBalloon(b);
+        }
+      }
+      rings = rings.filter((ring) => ring.r < Math.hypot(width, height));
+
+      spawnTimer -= dt;
+      const flying = phase === "flying";
+      if (spawnTimer <= 0 && balloons.length < MAX_BALLOONS + (flying ? 5 : 0)) {
+        let kind = nextKind();
+        // Two giants at once would fill a phone's screen.
+        if (kind === "giant" && balloons.some((b) => b.kind === "giant")) kind = "plain";
+        addBalloon(kind);
+        spawnTimer = flying ? between(0.15, 0.35) : between(0.4, 1);
+      }
+
+      // A balloon with an animal, while there is still room in the basket.
+      if (phase === "gathering" && friendsComing() < FRIENDS_PER_TRIP && !balloons.some((b) => b.friend)) {
+        friendTimer -= dt;
+        if (friendTimer <= 0) {
+          const b = addBalloon("friend", someoneNew());
+          b.x = between(0.05, 0.7);                                  // not right in front of the hot-air balloon
+          friendTimer = between(1.5, 3);
+        }
+      }
+    }
+
+    function updateFriends(dt) {
+      const ship = shipSpot();
+      for (const f of friends) {
+        f.time += dt;
+        f.spin = Math.max(0, f.spin - dt);
+        const r = ship.head * 1.15;
+        const floor = (groundY() + r * 0.4) / height;                // where the ground is
+
+        if (f.doing === "falling") {
+          f.y += 0.2 * dt;
+          if (f.y >= floor - (r * 2.6) / height) {                   // his feet are 2.6 heads below the middle of his head
+            f.doing = "hopping";
+            f.time = 0;
+            playSlide(220, 440, 0.12, 0.15, "sine", 0);              // boing
+          }
+        } else if (f.doing === "hopping") {
+          f.y = floor - (r * 2.6) / height;
+          const toGo = ship.x / width - f.x;
+          const step = (ship.big * 0.75 * dt) / width;
+          f.x += clamp(toGo, -step, step);
+          if (Math.abs(toGo) * width < ship.big * 0.33) {
+            f.doing = "jumping";
+            f.time = 0;
+            f.fromX = f.x;
+            f.fromY = f.y;
+            playSlide(330, 880, 0.3, 0.14, "sine", 0);
+          }
+        } else if (f.doing === "jumping") {
+          // Along a curve from where he stood to his seat: straight across,
+          // plus a bump that is 0 at both ends and highest halfway.
+          const t = Math.min(1, f.time / 0.6);
+          const seat = seatSpot(aboard.length + 1);
+          f.x = mix(f.fromX, seat.x / width, t);
+          f.y = mix(f.fromY, seat.y / height, t) - (4 * t * (1 - t) * ship.big * 0.2) / height;
+          if (t === 1) {
+            f.doing = "aboard";
+            aboard.push(f.name);
+            cheer = 1;
+            playTune([523, 659, 784].map((p) => p * (1 + aboard.length * 0.12)), 0.09, 0.16);
+            whoosh(0.7);
+          }
+        } else if (f.doing === "leaving" && f.time > 0) {
+          f.y = floor - (r * 2.6) / height;
+          f.x += (f.way * ship.big * 0.55 * dt) / width;
+        }
+      }
+      friends = friends.filter((f) => f.doing !== "aboard" && f.x > -0.3 && f.x < 1.3);
+    }
+
+    function updateZoomers(dt) {
+      for (const z of zoomers) {
+        z.life -= dt / 1.6;
+        z.turn += between(-60, 60) * dt;                             // the steering itself wanders, so it loops and swerves
+        z.turn = clamp(z.turn, -9, 9);
+        z.angle += z.turn * dt;
+        const speed = Math.min(width, height) * 1.7;
+        z.x += Math.cos(z.angle) * speed * dt;
+        z.y += Math.sin(z.angle) * speed * dt;
+        // Bounce off the edges of the screen by mirroring the direction.
+        if ((z.x < z.r && Math.cos(z.angle) < 0) || (z.x > width - z.r && Math.cos(z.angle) > 0)) z.angle = Math.PI - z.angle;
+        if ((z.y < z.r && Math.sin(z.angle) < 0) || (z.y > height - z.r && Math.sin(z.angle) > 0)) z.angle = -z.angle;
+        z.puff -= dt;
+        if (z.puff <= 0) {                                           // a trail of little puffs
+          z.puff = 0.03;
+          confetti.push({ x: z.x, y: z.y, vx: 0, vy: -60, size: between(6, 12), color: z.color, life: 0.8 });
+        }
+        if (z.life <= 0) {
+          burst(z.x, z.y, 10, z.color);
+          bloop(1100, 0.25);
+        }
+      }
+      zoomers = zoomers.filter((z) => z.life > 0);
+    }
+
+    // ====================================================================
+    // DRAWING. From back to front: whatever is drawn later covers what is there.
+    // ====================================================================
+    function draw() {
+      const up = flightHeight();
+      const halfway = phase === "flying" && phaseTime > FLIGHT_SECONDS / 2;
+      const ground = PLACES[phase === "flying" && !halfway ? oldPlaceNumber : placeNumber];
+      const blend = phase === "flying" ? smooth((phaseTime / FLIGHT_SECONDS - 0.25) / 0.5) : 1;
+
+      drawSky(blend);
+      // Flying up looks the same as the ground sinking away, so that is what we do.
+      ctx.save();
+      ctx.translate(0, up * height * 1.1);
+      ground.paint();
+      ctx.restore();
+
+      drawShipBack();
+      for (const f of friends) if (f.doing === "jumping" && f.time > 0.3) drawFriend(f);   // behind the basket's front, so he drops in
+      drawShipFront();
+
+      for (const f of friends) if (!(f.doing === "jumping" && f.time > 0.3) && f.time > 0) drawFriend(f);
+      for (const b of balloons) drawBalloon(b);
+      for (const z of zoomers) drawZoomer(z);
+      for (const ring of rings) drawRing(ring);
+
+      for (const c of confetti) {
+        ctx.globalAlpha = clamp(c.life, 0, 1);                       // see-through as it fades
+        ctx.fillStyle = c.color;
+        ctx.fillRect(c.x - c.size / 2, c.y - c.size / 2, c.size, c.size);
+      }
+      ctx.globalAlpha = 1;
+
+      for (const s of stars) drawStar(s.x, s.y, s.size, clock * s.turn, GOLD);
+
+      if (partyTime > 0) {
+        const grow = Math.min(1, (PARTY_SECONDS - partyTime) * 5);
+        ctx.globalAlpha = Math.min(1, partyTime * 2);
+        drawEmoji("🎉", width / 2, height * 0.4, Math.min(width, height) * 0.35 * grow);
+        ctx.globalAlpha = 1;
+      }
+      drawHint();
+    }
+
+    function drawSky(blend) {
+      const from = PLACES[oldPlaceNumber];
+      const to = PLACES[placeNumber];
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      // Mixing blue straight into orange gives mud, so halfway up the sky is always this very pale blue.
+      const HIGH_UP = ["#d8edff", "#ffffff"];
+      for (const i of [0, 1]) {
+        sky.addColorStop(i, blend < 0.5
+          ? mixColor(from.sky[i], HIGH_UP[i], blend * 2)
+          : mixColor(HIGH_UP[i], to.sky[i], blend * 2 - 1));
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      // Stars, for places with a dark sky. The odd numbers just scatter them about.
+      const dark = blend < 0.5 ? (from.dark ? 1 - blend * 2 : 0) : (to.dark ? blend * 2 - 1 : 0);
+      if (dark > 0) {
+        for (let i = 0; i < 60; i++) {
+          ctx.globalAlpha = dark * (0.5 + 0.5 * Math.sin(clock * 2 + i));
+          oval((i * 0.618 % 1) * width, (i * 0.377 % 1) * height * 0.85, 1 + (i % 3) * 0.7, 1 + (i % 3) * 0.7, "white");
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // The sun sinks out of sight during a flight, and the next one (or the Earth) comes up.
+      const s = sunSpot();
+      const showing = blend < 0.5 ? from : to;
+      const away = phase === "flying" ? 1 - Math.abs(blend - 0.5) * 2 : 0;
+      drawSun(s.x, s.y - away * (s.y + s.r * 2), s.r, showing);
+
+      // Clouds: slow sideways, and rushing down while we fly up.
+      if (!to.dark || !from.dark) {
+        const size = Math.min(width, height) * 0.09;
+        const flown = phase === "flying" ? smooth(phaseTime / FLIGHT_SECONDS) * 3 : 0;
+        ctx.globalAlpha = 1 - dark;
+        for (let i = 0; i < 6; i++) {
+          const x = ((i * 0.37 + clock * 0.008 * (1 + i % 3)) % 1.4 - 0.2) * width;
+          const y = ((i * 0.23 + flown) % 1) * 0.75 * height;
+          drawCloud(x, y + size * 0.4, size * (0.8 + (i % 3) * 0.3));
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // An oval filled with one color. Nearly everything here is made of these.
+    function oval(x, y, rx, ry, color, tilt) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), tilt || 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // A closed shape through a list of points: [[x, y], [x, y], ...]
+    function shape(points, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [x, y] of points) ctx.lineTo(x, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // A thick line with round ends, bent toward the middle point. Arms, legs, trunks and smiles.
+    function limb(x1, y1, bendX, bendY, x2, y2, thick, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = thick;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(bendX, bendY, x2, y2);
+      ctx.stroke();
+    }
+
+    function drawStar(x, y, r, turn, color) {
+      const points = [];
+      for (let i = 0; i < 10; i++) {                                 // ten corners: far, near, far, near...
+        const angle = turn - Math.PI / 2 + (i * Math.PI) / 5;
+        const far = i % 2 ? r * 0.5 : r;
+        points.push([x + Math.cos(angle) * far, y + Math.sin(angle) * far]);
+      }
+      ctx.strokeStyle = "white";                                     // the white edge keeps it visible on any sky
+      ctx.lineWidth = r * 0.22;
+      ctx.lineJoin = "round";
+      shape(points, color);
+      ctx.stroke();
+      shape(points, color);
+    }
+
+    function drawCloud(x, y, size) {
+      oval(x, y, size * 1.3, size * 0.5, "white");
+      oval(x - size * 0.45, y - size * 0.3, size * 0.55, size * 0.5, "white");
+      oval(x + size * 0.35, y - size * 0.42, size * 0.68, size * 0.62, "white");
+    }
+
+    function drawEmoji(emoji, x, y, size) {
+      ctx.font = size + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "black";                                       // emoji keep their own colors; this makes sure they're solid
+      ctx.fillText(emoji, x, y);
+    }
+
+    // --- Balloons -------------------------------------------------------
+    // Draws one kind of balloon body, filling a circle-ish shape of radius r.
+    function balloonBody(x, y, r, b) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2);
+      if (b.kind === "rainbow" || b.kind === "zoomer") {
+        ctx.clip();                                                  // from here on, only the inside of the oval gets painted
+        if (b.kind === "rainbow") {
+          COLORS.forEach((color, i) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(x - r, y - r + (i * 2 * r) / COLORS.length, r * 2, (2 * r) / COLORS.length + 1);
+          });
+        } else {
+          ctx.fillStyle = "white";
+          ctx.fillRect(x - r, y - r, r * 2, r * 2);
+          ctx.fillStyle = b.color;
+          for (let i = 0; i < 6; i++) {                              // slices of cake that bend, like a lollipop
+            const a = (i * Math.PI) / 3 + clock * 1.5;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.quadraticCurveTo(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, x + Math.cos(a + 0.6) * r * 1.5, y + Math.sin(a + 0.6) * r * 1.5);
+            ctx.lineTo(x + Math.cos(a + 1.1) * r * 1.5, y + Math.sin(a + 1.1) * r * 1.5);
+            ctx.quadraticCurveTo(x + Math.cos(a + 0.5) * r * 0.7, y + Math.sin(a + 0.5) * r * 0.7, x, y);
+            ctx.fill();
+          }
+        }
+      } else {
+        ctx.fillStyle = b.color;
+        ctx.fill();
+      }
+      ctx.restore();
+      oval(x - r * 0.38, y - r * 0.48, r * 0.13, r * 0.24, "rgba(255, 255, 255, 0.55)", 0.5);     // shine
+    }
+
+    function drawBalloon(b) {
+      let { x, y, r } = spotOf(b);
+      const dark = PLACES[placeNumber].dark;
+      if (b.wobble > 0) r *= 1 + Math.sin(b.wobble * 40) * 0.06 * (b.wobble / 0.5);
+      if (b.friend) {
+        const p = passengerSpot(b);
+        limb(x, y + r, x, y + r * 1.2, p.x, p.y - p.r * 1.2, 2.5, dark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.4)");
+        drawAnimal(b.friend, p.x, p.y, p.r, { hold: true, kick: Math.sin(clock * 6 + b.sway) });
+      } else {
+        limb(x, y + r, x + r * 0.3, y + r * 1.6, x, y + r * 2.2, 2, dark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.3)");
+      }
+
+      const knot = b.kind === "rainbow" ? COLORS[COLORS.length - 1] : b.color;
+      shape([[x, y + r * 0.93], [x - r * 0.13, y + r * 1.13], [x + r * 0.13, y + r * 1.13]], knot);
+      balloonBody(x, y, r, b);
+
+      if (b.kind === "gold") {
+        oval(x, y, r * 0.52, r * 0.52, "white");
+        drawStar(x, y, r * 0.4, Math.sin(clock * 2 + b.sway) * 0.2, GOLD);
+      }
+      if (b.kind === "giant") {                                      // the more it is tapped, the bigger its eyes and mouth
+        const eye = r * (0.12 + b.taps * 0.035);
+        for (const side of [-1, 1]) {
+          oval(x + side * r * 0.27, y - r * 0.1, eye * 1.5, eye * 1.7, "white");
+          oval(x + side * r * 0.27, y - r * 0.08, eye * 0.75, eye * 0.85, "#2b2d42");
+          oval(x + side * r * 0.5, y + r * 0.2, r * 0.13, r * 0.09, "rgba(255, 255, 255, 0.35)");
+        }
+        if (b.taps === 0) limb(x - r * 0.18, y + r * 0.28, x, y + r * 0.48, x + r * 0.18, y + r * 0.28, r * 0.06, "#2b2d42");
+        else oval(x, y + r * 0.38, r * (0.05 + b.taps * 0.05), r * (0.07 + b.taps * 0.06), "#2b2d42");
+      }
+    }
+
+    function drawZoomer(z) {
+      const r = z.r * (0.35 + 0.65 * z.life);                        // it shrinks as the air runs out
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.rotate(z.angle + Math.PI / 2);                             // nose first
+      shape([[0, r * 0.9], [-r * 0.22, r * 1.25], [r * 0.22, r * 1.25]], z.color);
+      balloonBody(0, 0, r, { kind: "zoomer", color: z.color });
+      ctx.restore();
+    }
+
+    function drawRing(ring) {
+      const thick = Math.min(width, height) * 0.018;
+      ctx.globalAlpha = 0.8 * (1 - ring.r / Math.hypot(width, height));
+      ctx.lineWidth = thick;
+      COLORS.forEach((color, i) => {
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.arc(ring.x * width, ring.y * height, Math.max(0, ring.r - i * thick), 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    // --- The hot-air balloon --------------------------------------------
+    function drawShipBack() {
+      const s = shipSpot();
+      const rim = s.y - s.big * 0.17;                                // top edge of the basket
+      const r = s.big * mix(0.15, 0.33, air) * (1 + Math.sin(clock * 2) * 0.01);
+      const lean = Math.sin(clock * 1.3) * 0.05 * (1.3 - air) + Math.sin(shipWobble * 25) * shipWobble * 0.12;
+      const mouthY = rim - s.big * 0.3;                              // where the big balloon ends and the ropes begin
+      const midX = s.x + Math.sin(lean) * r * 2;
+      const midY = mouthY - r * 1.25;
+
+      // Ropes
+      for (const side of [-1, 1]) {
+        const bottom = s.x + side * s.big * 0.21;
+        limb(bottom, rim, (bottom + s.x + side * r * 0.3) / 2, (rim + mouthY) / 2, s.x + side * r * 0.3, mouthY, s.big * 0.008, "#7a5230");
+      }
+
+      // The flame: big when it is filling up or flying
+      const heat = phase === "gathering" ? 0.35 : 1;
+      const flame = s.big * 0.06 * heat * (1 + Math.sin(clock * 30) * 0.15);
+      oval(s.x, mouthY + s.big * 0.02, flame * 0.5, flame, "#ff9f1c");
+      oval(s.x, mouthY + s.big * 0.03, flame * 0.25, flame * 0.6, "#fff2a8");
+
+      // The big balloon: the same shape again and again, each time narrower,
+      // which looks like stripes running round a ball.
+      ctx.save();
+      ctx.translate(midX, midY);
+      ctx.rotate(lean);
+      ctx.scale(r, r);                                               // from here on, 1 = the radius of the big balloon
+      [[1, "#ff5d5d"], [0.8, "#ffd23f"], [0.56, "#3fa7f5"], [0.28, "#ffffff"]].forEach(([wide, color]) => {
+        ctx.save();
+        ctx.scale(wide, 1);
+        ctx.beginPath();
+        ctx.moveTo(-0.3, 1.25);
+        ctx.bezierCurveTo(-0.5, 0.95, -1, 0.65, -1, 0);
+        ctx.arc(0, 0, 1, Math.PI, 0);
+        ctx.bezierCurveTo(1, 0.65, 0.5, 0.95, 0.3, 1.25);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+      });
+      oval(-0.55, -0.45, 0.12, 0.26, "rgba(255, 255, 255, 0.5)", 0.6);
+      drawStar(0, 0.05, 0.24, Math.sin(clock) * 0.2, GOLD);
+      ctx.restore();
+
+      // The crew: back row first, so the front row covers it.
+      const happy = phase !== "gathering" || cheer > 0;
+      const crew = [pilot].concat(aboard);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(s.x - s.big, rim - s.big, s.big * 2, s.big * 1.01);    // only paint above the rim, so no paws poke out below
+      ctx.clip();
+      for (const seat of [3, 4, 1, 2, 0]) {
+        if (!crew[seat]) continue;
+        const p = seatSpot(seat);
+        const bounce = happy ? Math.abs(Math.sin(clock * 8 + seat)) * p.r * 0.3 : Math.sin(clock * 2 + seat) * p.r * 0.06;
+        const wave = 0.95 + 0.15 * Math.sin(clock * 9 + seat);        // always well above the rim
+        drawAnimal(crew[seat], p.x, p.y - bounce, p.r, {
+          noLegs: true,
+          armL: happy ? wave : 0.1,
+          armR: happy ? 1.9 - wave : seat === 0 && clock % 5 < 1.5 ? wave : 0.1,     // now and then the pilot waves
+          open: happy,
+          cap: seat === 0,
+        });
+      }
+      ctx.restore();
+    }
+
+    function drawShipFront() {
+      const s = shipSpot();
+      const w = s.big * 0.23;                                        // half the width of the basket
+      const h = s.big * 0.17;
+      const top = s.y - h;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(s.x - w, top);
+      ctx.lineTo(s.x + w, top);
+      ctx.lineTo(s.x + w * 0.86, s.y - h * 0.12);
+      ctx.quadraticCurveTo(s.x + w * 0.84, s.y, s.x + w * 0.7, s.y);
+      ctx.lineTo(s.x - w * 0.7, s.y);
+      ctx.quadraticCurveTo(s.x - w * 0.84, s.y, s.x - w * 0.86, s.y - h * 0.12);
+      ctx.closePath();
+      ctx.fillStyle = "#c98d4f";
+      ctx.fill();
+      ctx.clip();
+      ctx.fillStyle = "#b67a3f";                                     // the weave
+      for (let row = 0; row < 5; row++) {
+        for (let i = -6; i < 6; i++) {
+          if ((row + i) % 2) ctx.fillRect(s.x + (i * w) / 6, top + (row * h) / 5, w / 6, h / 5);
+        }
+      }
+      ctx.restore();
+      limb(s.x - w, top, s.x, top + h * 0.05, s.x + w, top, h * 0.16, "#8a5a2b");
+
+      // One star per seat: it lights up when a friend has climbed in.
+      for (let i = 0; i < FRIENDS_PER_TRIP; i++) {
+        const x = s.x + (i - (FRIENDS_PER_TRIP - 1) / 2) * w * 0.44;
+        drawStar(x, s.y - h * 0.45, h * 0.2, 0, i < aboard.length ? GOLD : "#8a5a2b");
+      }
+    }
+
+    // --- Friends outside the basket -------------------------------------
+    function drawFriend(f) {
+      const s = shipSpot();
+      const x = f.x * width;
+      let y = f.y * height;
+      const r = s.head * 1.15;
+      const twirl = f.spin > 0 ? smooth(1 - f.spin / 0.6) * Math.PI * 2 : 0;
+
+      if (f.doing === "falling") {
+        const sway = Math.sin(f.time * 2.2) * 0.16;
+        const opened = smooth(f.time * 4);
+        ctx.save();
+        ctx.translate(x, y - r * 4);
+        ctx.rotate(sway);
+        // The parachute hangs above him; both swing round a point up there.
+        const wide = r * 2.6 * opened;
+        for (const side of [-1, -0.35, 0.35, 1]) limb(side * wide, 0, side * wide * 0.6, r * 1.4, 0, r * 2.9, r * 0.05, "rgba(255,255,255,0.9)");
+        [[1, f.chute], [0.62, "white"], [0.25, f.chute]].forEach(([part, color]) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, wide * part, r * 1.7 * opened, 0, Math.PI, 0);
+          ctx.fill();
+        });
+        drawAnimal(f.name, 0, r * 4, r, { hold: true, kick: Math.sin(clock * 5), open: true, turn: twirl });
+        ctx.restore();
+        return;
+      }
+      const moving = f.doing === "hopping" || f.doing === "leaving";
+      if (moving) y -= Math.abs(Math.sin(f.time * 9)) * r * 0.8;
+      if (moving) oval(x, f.y * height + r * 2.65, r * 0.8, r * 0.16, "rgba(0, 0, 0, 0.15)");       // shadow on the ground
+      drawAnimal(f.name, x, y, r, {
+        armL: f.doing === "leaving" ? 0.6 + 0.4 * Math.sin(clock * 10) : 0.7,
+        armR: f.doing === "leaving" ? 0.2 : 0.7,
+        kick: Math.sin(f.time * 9),
+        open: true,
+        turn: twirl,
+      });
+    }
+
+    // --- The animals ----------------------------------------------------
+    // Draws any animal from ANIMALS. x, y = the middle of the head, r = its radius.
+    // `pose` says what it is doing; everything in it may be left out:
+    //   armL, armR  0 = hanging down, 1 = up in the air      hold  both hands above the head
+    //   kick        -1 to 1, swings the legs                 open  mouth wide open
+    //   turn        twirl round (an angle)                   noLegs, cap (the pilot's)
+    // It moves the pen to the head and scales it, so that 1 = the head's radius
+    // and every number below works for any size.
+    function drawAnimal(name, x, y, r, pose) {
+      const { fur, light } = ANIMALS[name];
+      const DARK = "#2b2d42";
+      const paws = name === "panda" ? DARK : fur;
+      ctx.save();
+      ctx.translate(x, y);
+      if (pose.turn) {
+        ctx.translate(0, r);
+        ctx.rotate(pose.turn);
+        ctx.translate(0, -r);
+      }
+      ctx.scale(r, r);
+
+      // Tails and wings, behind everything
+      if (name === "monkey") limb(0.4, 1.8, 1.7, 2.2, 1.35, 1.1, 0.16, fur);
+      if (name === "lion") { limb(0.4, 1.9, 1.3, 2.2, 1.3, 1.5, 0.13, fur); oval(1.3, 1.4, 0.2, 0.24, "#d9772b"); }
+      if (name === "dragon") {
+        limb(0.3, 1.9, 1.2, 2.4, 1.3, 1.7, 0.26, fur);
+        const flap = Math.sin(clock * 10) * 0.15;
+        for (const side of [-1, 1]) shape([[side * 0.3, 1.2], [side * 1.45, 0.75 + flap], [side * 1.25, 1.2 + flap], [side * 1.4, 1.6 + flap], [side * 0.4, 1.6]], "#ffb14a");
+      }
+
+      // Legs
+      const kick = (pose.kick || 0) * 0.22;
+      if (!pose.noLegs) {
+        for (const side of [-1, 1]) {
+          const footX = side * 0.34 + kick * side;
+          const footY = 2.45 - Math.max(0, kick * side) * 0.6;
+          limb(side * 0.28, 1.85, side * 0.32, 2.2, footX, footY, 0.32, paws);
+          oval(footX + side * 0.06, footY + 0.08, 0.24, 0.15, name === "gorilla" || name === "monkey" ? light : paws);
+        }
+      }
+
+      // Arms: from the shoulder to a hand on a circle around it
+      for (const side of [-1, 1]) {
+        const lift = side < 0 ? pose.armL || 0 : pose.armR || 0;
+        const angle = mix(1.15, -0.85, lift);                         // from pointing down to pointing up
+        const handX = pose.hold ? side * 0.2 : side * (0.5 + Math.cos(angle) * mix(0.85, 1.4, lift));
+        const handY = pose.hold ? -1.25 : 1.15 + Math.sin(angle) * mix(1.15, 1.6, lift);       // reaching further when raised, past his big head
+        limb(side * 0.45, 1.2, side * (pose.hold ? 1.5 : 0.95), pose.hold ? 0.3 : 1.2, handX, handY, 0.28, paws);
+        if (name === "monkey" || name === "gorilla") oval(handX, handY, 0.16, 0.16, light);
+      }
+
+      // Body and belly
+      oval(0, 1.42, 0.62, 0.72, name === "panda" ? DARK : fur);
+      oval(0, 1.52, 0.42, 0.5, name === "panda" ? "white" : light);
+
+      // Whatever sits behind the head: ears, mane, horns
+      if (name === "lion") for (let i = 0; i < 12; i++) oval(Math.cos(i * 0.524) * 0.95, Math.sin(i * 0.524) * 0.95, 0.38, 0.38, i % 2 ? "#e5852f" : "#d9772b");
+      for (const side of [-1, 1]) {
+        if (name === "monkey") { oval(side * 1, 0, 0.36, 0.38, fur); oval(side * 1, 0, 0.2, 0.23, light); }
+        if (name === "gorilla") oval(side * 0.98, 0.05, 0.2, 0.26, light);
+        if (name === "lion") { oval(side * 0.72, -0.72, 0.28, 0.28, fur); oval(side * 0.72, -0.72, 0.15, 0.15, "#ff9d8a"); }
+        if (name === "elephant") {
+          const flap = Math.sin(clock * 3) * 0.08;
+          oval(side * (1.12 + flap), 0, 0.62, 0.78, fur, side * 0.25);
+          oval(side * (1.14 + flap), 0.02, 0.4, 0.55, "#f3bccb", side * 0.25);
+        }
+        if (name === "panda") oval(side * 0.74, -0.72, 0.36, 0.36, DARK);
+        if (name === "bunny") { oval(side * 0.4, -1.45, 0.25, 0.75, fur, side * 0.18); oval(side * 0.4, -1.42, 0.12, 0.52, "#ff9fbb", side * 0.18); }
+        if (name === "frog") oval(side * 0.52, -0.75, 0.4, 0.42, fur);
+        if (name === "dragon") { shape([[side * 0.3, -0.8], [side * 0.72, -1.55], [side * 0.8, -0.55]], "#ffe29a"); oval(side * 1, 0, 0.32, 0.17, fur, side * -0.5); }
+      }
+      if (name === "gorilla") oval(0, -0.72, 0.66, 0.55, fur);
+      if (name === "dragon") shape([[-0.2, -0.9], [0, -1.35], [0.2, -0.9]], "#ff7eb6");
+
+      // Head
+      if (name === "panda") oval(0, 0, 1.03, 0.95, "#d9dee8");       // a thin gray edge, or it would vanish on snow and clouds
+      oval(0, 0, name === "frog" ? 1.08 : 1, name === "frog" ? 0.85 : 0.92, fur);
+
+      // Face patches
+      if (name === "monkey" || name === "gorilla") {
+        oval(-0.33, -0.12, 0.42, 0.44, light);
+        oval(0.33, -0.12, 0.42, 0.44, light);
+        oval(0, 0.4, 0.66, 0.45, light);
+      }
+      if (name === "gorilla") limb(-0.6, -0.38, 0, -0.6, 0.6, -0.38, 0.17, fur);
+      if (name === "lion" || name === "bunny") { oval(-0.2, 0.36, 0.3, 0.25, light); oval(0.2, 0.36, 0.3, 0.25, light); }
+      if (name === "dragon") oval(0, 0.36, 0.58, 0.38, light);
+      if (name === "frog") oval(0, 0.38, 0.85, 0.4, light);
+      if (name === "panda") for (const side of [-1, 1]) oval(side * 0.38, -0.08, 0.27, 0.34, DARK, side * 0.5);
+
+      // Eyes. Everybody blinks now and then, each at a moment of his own.
+      const eyeX = name === "frog" ? 0.52 : 0.35;
+      const eyeY = name === "frog" ? -0.78 : -0.1;
+      const blinking = (clock + NAMES.indexOf(name) * 0.83) % 3.6 < 0.13;
+      for (const side of [-1, 1]) {
+        if (blinking) {
+          limb(side * eyeX - 0.13, eyeY, side * eyeX, eyeY + 0.08, side * eyeX + 0.13, eyeY, 0.07, name === "panda" ? "white" : DARK);
+        } else {
+          oval(side * eyeX, eyeY, 0.2, 0.23, "white");
+          oval(side * eyeX - side * 0.02, eyeY + 0.02, 0.145, 0.175, DARK);
+          oval(side * eyeX + 0.04, eyeY - 0.06, 0.055, 0.06, "white");
+        }
+        if (name !== "gorilla") oval(side * 0.7, 0.28, 0.16, 0.1, "rgba(255, 110, 130, 0.45)");       // rosy cheeks
+      }
+
+      // Mouth, then nose
+      const mouthY = name === "elephant" ? 0.62 : 0.5;
+      if (pose.open) {
+        ctx.fillStyle = "#8c2f45";
+        ctx.beginPath();
+        ctx.moveTo(-0.27, mouthY - 0.05);
+        ctx.quadraticCurveTo(0, mouthY + 0.04, 0.27, mouthY - 0.05);
+        ctx.quadraticCurveTo(0.2, mouthY + 0.34, 0, mouthY + 0.34);
+        ctx.quadraticCurveTo(-0.2, mouthY + 0.34, -0.27, mouthY - 0.05);
+        ctx.fill();
+        oval(0, mouthY + 0.23, 0.12, 0.08, "#ff8fa3");
+      } else {
+        limb(-0.26, mouthY - 0.02, 0, mouthY + 0.2, 0.26, mouthY - 0.02, 0.07, DARK);
+      }
+      if (name === "bunny") { ctx.fillStyle = "white"; ctx.fillRect(-0.1, mouthY + 0.03, 0.2, 0.17); }
+      if (name === "elephant") {
+        const swing = Math.sin(clock * 2.5) * 0.18;
+        limb(0, 0.15, -0.05, 0.75, 0.32 + swing, 0.95, 0.36, "#7f9ab6");
+        limb(0, 0.15, -0.05, 0.75, 0.32 + swing, 0.95, 0.28, fur);
+      } else if (name === "lion" || name === "bunny" || name === "panda") {
+        oval(0, 0.24, 0.13, 0.09, name === "bunny" ? "#ff7fa3" : DARK);
+      } else {
+        const wide = name === "gorilla" ? 0.15 : 0.1;
+        for (const side of [-1, 1]) oval(side * wide, 0.2, name === "gorilla" ? 0.09 : 0.055, 0.055, name === "frog" ? "#3b8f35" : DARK);
+      }
+
+      if (pose.cap) drawCap(name);
+      ctx.restore();
+    }
+
+    // The pilot's flying goggles, pushed up on the forehead.
+    function drawCap(name) {
+      const y = name === "frog" ? -0.42 : -0.62;
+      limb(-0.85, y + 0.2, 0, y - 0.22, 0.85, y + 0.2, 0.17, "#7a4a22");
+      for (const side of [-1, 1]) {
+        oval(side * 0.27, y, 0.27, 0.24, "#5c3515");
+        oval(side * 0.27, y, 0.19, 0.16, "#aee6ff");
+        oval(side * 0.27 - 0.06, y - 0.05, 0.05, 0.04, "white");
+      }
+    }
+
+    // --- Sun, Earth and scenery -----------------------------------------
+    function drawSun(x, y, r, where) {
+      const twirl = sunSpin > 0 ? smooth(1 - sunSpin) * Math.PI * 2 : 0;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(twirl);
+      ctx.scale(r, r);
+      if (where.name === "moon") {                                   // from the moon you see the Earth
+        oval(0, 0, 1, 1, "#3f8df0");
+        oval(-0.45, -0.35, 0.38, 0.28, "#5fcf6b", 0.5);
+        oval(0.5, 0.1, 0.32, 0.42, "#5fcf6b", 0.3);
+        oval(-0.3, 0.62, 0.3, 0.17, "#5fcf6b", -0.2);
+      } else {
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI) / 6 + clock * 0.2;
+          limb(Math.cos(a) * 1.15, Math.sin(a) * 1.15, Math.cos(a) * 1.25, Math.sin(a) * 1.25, Math.cos(a) * 1.4, Math.sin(a) * 1.4, 0.13, "#ffd23f");
+        }
+        oval(0, 0, 1, 1, "#ffdc5e");
+      }
+      if (where.name === "beach") {                                  // sunglasses
+        limb(-0.7, -0.15, 0, -0.2, 0.7, -0.15, 0.1, "#2b2d42");
+        for (const side of [-1, 1]) oval(side * 0.36, -0.08, 0.3, 0.24, "#2b2d42");
+      } else {
+        for (const side of [-1, 1]) oval(side * 0.32, -0.12, 0.1, 0.14, "#2b2d42");
+      }
+      limb(-0.35, 0.25, 0, 0.58, 0.35, 0.25, 0.09, "#2b2d42");
+      ctx.restore();
+    }
+
+    // A row of round hills. `bumps` hills, each `tall` pixels high, standing on y.
+    function hills(y, tall, bumps, shift, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-5, height + 5);
+      for (let i = 0; i <= 60; i++) {
+        const t = i / 60;
+        ctx.lineTo(t * (width + 10) - 5, y - tall * (0.5 + 0.5 * Math.sin(t * bumps * Math.PI * 2 + shift)));
+      }
+      ctx.lineTo(width + 5, height + 5);
+      ctx.fill();
+    }
+
+    function paintMeadow() {
+      const g = groundY();
+      const u = Math.min(width, height) * 0.1;                       // a handy size for trees and flowers
+      hills(g - u * 0.2, u * 1.5, width / height * 1.1, 1, "#a8e08a");
+      hills(g + u * 0.1, u * 0.7, width / height * 1.7, 4, "#8bd46f");
+      for (const at of [0.08, 0.36, 0.95]) {
+        limb(at * width, g + u * 0.2, at * width, g - u * 0.4, at * width, g - u * 0.7, u * 0.22, "#8a5a3c");
+        oval(at * width, g - u * 1.3, u * 0.7, u * 0.8, "#4fae57");
+        oval(at * width - u * 0.2, g - u * 1.5, u * 0.35, u * 0.35, "#6cc470");
+      }
+      ctx.fillStyle = "#66c04f";
+      ctx.fillRect(-5, g, width + 10, height - g + 5);
+      for (let i = 0; i < 14; i++) {
+        const x = ((i * 0.618) % 1) * width;
+        const y = g + (0.2 + 0.7 * ((i * 0.377) % 1)) * (height - g);
+        const f = u * 0.09;
+        for (let k = 0; k < 5; k++) oval(x + Math.cos(k * 1.257) * f, y + Math.sin(k * 1.257) * f, f * 0.75, f * 0.75, ["#ffffff", "#ff8fc0", "#ffe066"][i % 3]);
+        oval(x, y, f * 0.6, f * 0.6, "#ff9f1c");
+      }
+    }
+
+    function paintBeach() {
+      const g = groundY();
+      const u = Math.min(width, height) * 0.1;
+      const sea = g - u * 2;
+      ctx.fillStyle = "#2fb5c9";
+      ctx.fillRect(-5, sea, width + 10, height - sea + 5);
+      for (let row = 0; row < 3; row++) {                            // glittering waves
+        for (let i = 0; i < 6; i++) {
+          const x = (((i + row * 0.5) / 6 + Math.sin(clock * 0.6 + row) * 0.02) % 1) * width;
+          limb(x, sea + u * (0.4 + row * 0.5), x + u * 0.3, sea + u * (0.25 + row * 0.5), x + u * 0.6, sea + u * (0.4 + row * 0.5), u * 0.07, "rgba(255,255,255,0.6)");
+        }
+      }
+      const boat = ((clock * 0.012) % 1.3 - 0.15) * width;           // a little sailing boat
+      shape([[boat, sea - u * 0.95], [boat + u * 0.6, sea - u * 0.15], [boat, sea - u * 0.15]], "#ffffff");
+      shape([[boat - u * 0.55, sea - u * 0.05], [boat + u * 0.65, sea - u * 0.05], [boat + u * 0.4, sea + u * 0.25], [boat - u * 0.35, sea + u * 0.25]], "#ff5d5d");
+      hills(g + u * 0.1, u * 0.25, 1.5, 2 + Math.sin(clock * 0.8) * 0.2, "#e8fbff");
+      hills(g + u * 0.22, u * 0.25, 1.5, 2, "#ffe0a0");
+      const x = width * 0.1;                                         // a palm tree
+      limb(x, g + u * 0.6, x - u * 0.1, g - u * 1.2, x + u * 0.5, g - u * 2.4, u * 0.26, "#a8703f");
+      for (let i = 0; i < 6; i++) {
+        const a = -2.9 + i * 0.52 + Math.sin(clock + i) * 0.03;
+        limb(x + u * 0.5, g - u * 2.4, x + u * 0.5 + Math.cos(a) * u, g - u * 2.5 + Math.sin(a) * u, x + u * 0.5 + Math.cos(a) * u * 1.6, g - u * 1.9 + Math.sin(a) * u, u * 0.22, i % 2 ? "#35a35a" : "#48b96b");
+      }
+      const c = width * 0.4;                                         // a sandcastle
+      for (const side of [-1, 1]) ctx.fillStyle = "#eebf6e", ctx.fillRect(c + side * u * 0.42 - u * 0.2, g - u * 0.4, u * 0.4, u * 1);
+      ctx.fillRect(c - u * 0.4, g - u * 0.1, u * 0.8, u * 0.7);
+      for (const side of [-1, 1]) shape([[c + side * u * 0.42 - u * 0.26, g - u * 0.4], [c + side * u * 0.42, g - u * 0.85], [c + side * u * 0.42 + u * 0.26, g - u * 0.4]], "#ff8f6b");
+      oval(c, g + u * 0.45, u * 0.16, u * 0.25, "#c8934a");
+    }
+
+    function paintSnow() {
+      const g = groundY();
+      const u = Math.min(width, height) * 0.1;
+      [[0.12, 4.2, "#7e9fd4"], [0.55, 5, "#8dadde"], [0.95, 3.8, "#7e9fd4"]].forEach(([at, tall, color]) => {
+        const x = at * width;
+        const top = g - tall * u;
+        shape([[x - tall * u * 0.8, g + 5], [x, top], [x + tall * u * 0.8, g + 5]], color);
+        const cap = tall * u * 0.32;                                 // the white tip, with a zigzag edge
+        shape([[x, top], [x + cap * 0.8, top + cap], [x + cap * 0.35, top + cap * 0.75], [x, top + cap * 1.1], [x - cap * 0.35, top + cap * 0.75], [x - cap * 0.8, top + cap]], "white");
+      });
+      hills(g + u * 0.15, u * 0.6, 1.3, 1, "#e4eefc");
+      for (const at of [0.06, 0.3, 0.97]) {                          // fir trees
+        const x = at * width;
+        limb(x, g + u * 0.3, x, g, x, g - u * 0.2, u * 0.2, "#7a5230");
+        for (let k = 0; k < 3; k++) {
+          const y = g - u * (0.1 + k * 0.55);
+          const w = u * (0.8 - k * 0.18);
+          shape([[x - w, y], [x, y - u * 0.95], [x + w, y]], "#3f8f74");
+          shape([[x - w * 0.4, y - u * 0.57], [x, y - u * 0.95], [x + w * 0.4, y - u * 0.57]], "white");
+        }
+      }
+      ctx.fillStyle = "#f7fbff";
+      ctx.fillRect(-5, g + u * 0.1, width + 10, height - g + 5);
+      const x = width * 0.43;                                        // a snowman
+      const y = g + u * 0.25;
+      oval(x, y + u * 0.05, u * 0.62, u * 0.16, "rgba(90, 120, 180, 0.2)");
+      oval(x, y - u * 0.4, u * 0.55, u * 0.5, "#ffffff");
+      oval(x, y - u * 1.15, u * 0.38, u * 0.36, "#ffffff");
+      limb(x - u * 0.34, y - u * 0.85, x, y - u * 0.7, x + u * 0.34, y - u * 0.85, u * 0.16, "#ff5d5d");
+      for (const side of [-1, 1]) oval(x + side * u * 0.13, y - u * 1.22, u * 0.05, u * 0.05, "#2b2d42");
+      shape([[x, y - u * 1.15], [x, y - u * 1.02], [x + u * 0.38, y - u * 1.06]], "#ff9f1c");
+      for (let i = 0; i < 40; i++) {                                 // snowflakes
+        const fall = (i * 0.377 + clock * (0.03 + (i % 4) * 0.01)) % 1;
+        oval(((i * 0.618 + Math.sin(clock + i) * 0.01) % 1) * width, fall * height, 2 + (i % 3), 2 + (i % 3), "white");
+      }
+    }
+
+    function paintMoon() {
+      const g = groundY();
+      const u = Math.min(width, height) * 0.1;
+      hills(g - u * 0.1, u * 0.9, 1.4, 2, "#8a86ad");
+      hills(g + u * 0.1, u * 0.25, 2.2, 0, "#c5c3dc");
+      for (let i = 0; i < 9; i++) {                                  // craters
+        const x = ((i * 0.618 + 0.05) % 1) * width;
+        const y = g + (0.3 + 0.6 * ((i * 0.377) % 1)) * (height - g);
+        const w = u * (0.25 + (i % 3) * 0.16);
+        oval(x, y, w, w * 0.32, "#a5a2c4");
+        oval(x, y + w * 0.06, w * 0.84, w * 0.22, "#b4b1d0");
+      }
+      const x = width * 0.12;                                        // a rocket
+      const y = g + u * 0.3;
+      for (const side of [-1, 1]) shape([[x + side * u * 0.3, y - u * 0.8], [x + side * u * 0.75, y], [x + side * u * 0.25, y - u * 0.15]], "#ff5d5d");
+      oval(x, y - u * 1.15, u * 0.42, u * 1.1, "white");
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x - u, y - u * 2.4, u * 2, u * 0.7);
+      ctx.clip();
+      oval(x, y - u * 1.15, u * 0.42, u * 1.1, "#ff5d5d");
+      ctx.restore();
+      oval(x, y - u * 1.25, u * 0.22, u * 0.22, "#2b2d42");
+      oval(x, y - u * 1.25, u * 0.16, u * 0.16, "#8fe3ff");
+    }
+
+    // --- The hint: a hand that taps on something ------------------------
+    function drawHint() {
+      if (state !== "playing" || idle < HINT_AFTER || phase !== "gathering") return;
+      const b = nextToPop();
+      if (!b) return;
+      const s = spotOf(b);
+      const size = Math.min(width, height) * 0.11;
+      const tap = Math.abs(Math.sin(clock * 4)) * size * 0.3;
+      const x = clamp(s.x + s.r * 0.5, size, width - size);
+      const y = s.y + s.r * 0.6 + tap;
+      oval(x, y + size * 0.05, size * 0.75, size * 0.75, "rgba(255, 255, 255, 0.9)");
+      drawEmoji("👆", x, y, size);
+    }
+
+    // The balloon that the hint and the Space bar choose: one with an animal if there is one, or else the highest.
+    function nextToPop() {
+      const showing = balloons.filter((b) => b.y > 0.05 && b.y < 0.95).sort((a, b) => a.y - b.y);
+      return showing.find((b) => b.friend) || showing[0];
+    }
+
+    // ====================================================================
+    // SOUND. Made from scratch with the Web Audio API: no sound files.
+    // An oscillator makes a tone; a gain node is its volume knob.
+    // ====================================================================
+    function startAudio() {
+      try {                                                          // browsers only allow sound after a tap or a key press
+        if (!audio) {
+          audio = new (window.AudioContext || window.webkitAudioContext)();
+          speaker = audio.createDynamicsCompressor();                // turns itself down when many pops come at once
+          speaker.connect(audio.destination);
+        }
+        audio.resume();
+      } catch (error) {
+        audio = null;                                                // no sound on this device; the game still works
+      }
+    }
+
+    // One tone that slides from one pitch to another. Every tune, voice and pop uses this.
+    function playSlide(from, to, seconds, loudness, type, delay) {
+      if (!audio) return;
+      if (audio.state !== "running") audio.resume();                 // phones put sound to sleep when you switch apps
+      const start = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = type;
+      tone.frequency.setValueAtTime(from, start);
+      tone.frequency.exponentialRampToValueAtTime(to, start + seconds);
+      volume.gain.setValueAtTime(0.001, start);
+      volume.gain.exponentialRampToValueAtTime(loudness, start + 0.01);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + seconds * 1.25);
+      tone.connect(volume);
+      volume.connect(speaker);
+      tone.start(start);
+      tone.stop(start + seconds * 1.3);
+    }
+
+    function playNote(pitch, delay, loudness) { playSlide(pitch, pitch, 0.25, loudness, "sine", delay); }
+    function playTune(pitches, apart, loudness) { pitches.forEach((p, i) => playNote(p, i * apart, loudness)); }
+
+    function bloop(pitch, loudness) {
+      if (audio && audio.currentTime - lastBloop < 0.04) return;     // a rainbow pops many at once; one bloop is enough
+      if (audio) lastBloop = audio.currentTime;
+      playSlide(pitch, pitch / 4, 0.12, loudness, "triangle", 0);
+    }
+
+    function playVoice(name, delay) {
+      for (const [from, to, seconds] of ANIMALS[name].voice) {
+        playSlide(from, to, seconds, 0.2, "triangle", delay);
+        delay += seconds * 1.15;
+      }
+    }
+
+    function boom() {
+      playSlide(260, 60, 0.35, 0.4, "triangle", 0);
+      whoosh(0.4);
+    }
+
+    // Wind: random numbers sound like hiss, and a filter makes the hiss soft.
+    function whoosh(seconds) {
+      if (!audio) return;
+      const hiss = audio.createBuffer(1, Math.ceil(audio.sampleRate * seconds), audio.sampleRate);
+      const samples = hiss.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      const player = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const volume = audio.createGain();
+      const now = audio.currentTime;
+      player.buffer = hiss;
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(300, now);
+      filter.frequency.linearRampToValueAtTime(1100, now + seconds * 0.4);
+      filter.frequency.linearRampToValueAtTime(250, now + seconds);
+      volume.gain.setValueAtTime(0.001, now);
+      volume.gain.linearRampToValueAtTime(0.22, now + seconds * 0.3);
+      volume.gain.linearRampToValueAtTime(0.001, now + seconds);
+      player.connect(filter);
+      filter.connect(volume);
+      volume.connect(speaker);
+      player.start(now);
+    }
+
+    // PFFFRRRT: a buzzing tone whose volume flutters very fast.
+    function raspberry() {
+      if (!audio) return;
+      const now = audio.currentTime;
+      const tone = audio.createOscillator();
+      const flutter = audio.createOscillator();
+      const depth = audio.createGain();
+      const volume = audio.createGain();
+      const fade = audio.createGain();
+      tone.type = "sawtooth";
+      tone.frequency.setValueAtTime(230, now);
+      tone.frequency.linearRampToValueAtTime(330, now + 0.5);
+      tone.frequency.linearRampToValueAtTime(110, now + 1.5);
+      flutter.type = "square";
+      flutter.frequency.setValueAtTime(38, now);
+      flutter.frequency.linearRampToValueAtTime(16, now + 1.5);
+      depth.gain.value = 0.5;                                        // the volume knob is turned by another oscillator...
+      volume.gain.value = 0.5;                                       // ...between 0 and 1
+      fade.gain.setValueAtTime(0.13, now);
+      fade.gain.linearRampToValueAtTime(0.001, now + 1.6);
+      flutter.connect(depth);
+      depth.connect(volume.gain);
+      tone.connect(volume);
+      volume.connect(fade);
+      fade.connect(speaker);
+      tone.start(now);
+      flutter.start(now);
+      tone.stop(now + 1.6);
+      flutter.stop(now + 1.6);
+    }
+
+    // ====================================================================
+    // INPUT. "pointerdown" fires for a finger, a mouse or a pen. Each finger
+    // has its own pointerId, so two kids can play at the same time.
+    // ====================================================================
+    // The balloon under a point, or undefined. From last to first, because the last is drawn on top.
+    function balloonAt(x, y) {
+      for (let i = balloons.length - 1; i >= 0; i--) {
+        const b = balloons[i];
+        const s = spotOf(b);
+        if (Math.hypot(x - s.x, y - s.y) < s.r * 1.2) return b;      // 1.2 = a bit bigger than it looks, so near misses count
+        if (b.friend) {
+          const p = passengerSpot(b);
+          if (Math.abs(x - p.x) < p.r * 1.8 && y > s.y && y < p.y + p.r * 3) return b;
+        }
+      }
+      return undefined;
+    }
+
+    // Tap a falling star. True if there was one.
+    function starAt(x, y) {
+      const i = stars.findIndex((s) => Math.hypot(x - s.x, y - s.y) < s.size + 22);
+      if (i === -1) return false;
+      const s = stars[i];
+      stars.splice(i, 1);
+      burst(s.x, s.y, 8, GOLD);
+      playNote(pick([1319, 1568, 1760, 2093]), 0, 0.16);
+      return true;
+    }
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state !== "playing") return;
+      const x = event.clientX;
+      const y = event.clientY;
+      idle = 0;
+      const b = balloonAt(x, y);
+      fingers.set(event.pointerId, { x: x, y: y, last: b });
+      if (b) { touchBalloon(b); return; }
+      if (starAt(x, y)) return;
+
+      // An animal outside the basket?
+      const ship = shipSpot();
+      const f = friends.find((one) => one.time > 0 && Math.hypot(x - one.x * width, y - one.y * height - ship.head) < Math.max(44, ship.head * 3));
+      if (f) {
+        f.spin = 0.6;
+        playVoice(f.name, 0);
+        return;
+      }
+      // The basket or the big balloon above it?
+      const bagY = ship.y - ship.big * 0.47 - ship.big * mix(0.15, 0.33, air) * 1.25;
+      const onBasket = Math.abs(x - ship.x) < ship.big * 0.25 && y > ship.y - ship.big * 0.45 && y < ship.y + 10;
+      if (onBasket || Math.hypot(x - ship.x, y - bagY) < ship.big * mix(0.15, 0.33, air)) {
+        shipWobble = 0.8;
+        cheer = 1;
+        playVoice(pick([pilot].concat(aboard)), 0);
+        return;
+      }
+      const sun = sunSpot();
+      if (phase !== "flying" && Math.hypot(x - sun.x, y - sun.y) < Math.max(48, sun.r * 1.4)) {
+        sunSpin = 1;
+        playTune([784, 988, 1175], 0.08, 0.14);
+        return;
+      }
+      // Missed everything. Still a little sparkle and a soft sound, so every tap does something.
+      burst(x, y, 5, "#ffffff");
+      playSlide(300, 90, 0.12, 0.12, "triangle", 0);
+    });
+
+    // Sliding a finger pops everything on its way. A fast finger skips far
+    // between two events, so we walk from the old spot to the new one in small steps.
+    window.addEventListener("pointermove", (event) => {
+      const finger = fingers.get(event.pointerId);
+      if (!finger || state !== "playing") return;
+      idle = 0;
+      const steps = Math.ceil(Math.hypot(event.clientX - finger.x, event.clientY - finger.y) / 20);
+      for (let i = 1; i <= steps; i++) {
+        const x = mix(finger.x, event.clientX, i / steps);
+        const y = mix(finger.y, event.clientY, i / steps);
+        const b = balloonAt(x, y);
+        if (b && b !== finger.last) touchBalloon(b);                 // `last`: resting on a giant balloon counts only once
+        finger.last = b;
+        starAt(x, y);
+      }
+      finger.x = event.clientX;
+      finger.y = event.clientY;
+    });
+    for (const over of ["pointerup", "pointercancel"]) {
+      window.addEventListener(over, (event) => fingers.delete(event.pointerId));
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      if (event.key === "Escape") {
+        showStartScreen();
+      } else if (event.key === " " || event.key === "Enter") {
+        if (event.target.closest && event.target.closest("button, a")) return;     // a focused button handles the key itself
+        event.preventDefault();
+        if (state === "start") {
+          choosePilot();
+        } else if (state === "choosing") {
+          startGame(pilot);
+        } else {
+          idle = 0;
+          const b = nextToPop();
+          if (b) touchBalloon(b);
+        }
+      }
+    });
+
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+    playButton.addEventListener("click", choosePilot);
+    pauseButton.addEventListener("click", showStartScreen);
+    window.addEventListener("resize", resize);
+
+    // ====================================================================
+    // SWITCHING SCREENS
+    // ====================================================================
+    // One card per animal, made once. Each has a small canvas of its own.
+    function makePilotButtons() {
+      for (const name of NAMES) {
+        const card = document.createElement("button");
+        card.className = "pilot";
+        card.setAttribute("aria-label", name);
+        const picture = document.createElement("canvas");
+        picture.width = 360;
+        picture.height = 360;
+        card.append(picture);
+        card.addEventListener("click", () => startGame(name));
+        pilotGrid.append(card);
+      }
+    }
+
+    // Point the pen at each little canvas in turn, draw, and give the pen back.
+    function drawPilotCards() {
+      NAMES.forEach((name, i) => {
+        const picture = pilotGrid.children[i].firstChild;
+        ctx = picture.getContext("2d");
+        ctx.clearRect(0, 0, 360, 360);
+        const hop = Math.abs(Math.sin(clock * 3 + i * 0.7));
+        drawAnimal(name, 180, 152 - hop * 12, 70, { armL: 0.2 + hop * 0.6, armR: 0.2 + hop * 0.6, cap: true });
+      });
+      ctx = gamePen;
+    }
+
+    function choosePilot() {
+      startAudio();
+      playSlide(500, 900, 0.15, 0.2, "sine", 0);
+      playButton.blur();                                             // let go of the keyboard, so Space goes to the game
+      state = "choosing";
+      NAMES.forEach((name, i) => pilotGrid.children[i].classList.toggle("last", name === pilot));
+      drawPilotCards();
+      startScreen.hidden = true;
+      pilotScreen.hidden = false;
+    }
+
+    function startGame(name) {
+      // If the new pilot is already flying along as a friend, the two swap places.
+      const swap = (who) => (who === name ? pilot : who);
+      aboard = aboard.map(swap);
+      for (const f of friends) f.name = swap(f.name);
+      for (const b of balloons) b.friend = swap(b.friend);
+      pilot = name;
+      save("pilot", name);
+
+      startAudio();
+      if (document.activeElement) document.activeElement.blur();
+      state = "playing";
+      pilotScreen.hidden = true;
+      pauseButton.hidden = false;
+      idle = 0;
+      cheer = 1.5;
+      playVoice(name, 0);
+    }
+
+    function showStartScreen() {
+      state = "start";
+      fingers.clear();
+      startScreen.hidden = false;
+      pilotScreen.hidden = true;
+      pauseButton.hidden = true;
+      pauseButton.blur();
+    }
+
+    // ====================================================================
+    // START-UP. Runs once when the page loads.
+    // ====================================================================
+    makePilotButtons();
+    resize();
+    for (let i = 0; i < 4; i++) addBalloon("plain").y = between(0.15, 0.7);     // so the sky isn't empty at first
+    showCount(false);
+    requestAnimationFrame(frame);                                    // start the game loop
+  </script>
+</body>
+</html>
