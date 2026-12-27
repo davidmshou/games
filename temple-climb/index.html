@@ -2,10 +2,13 @@
 <!--
   TEMPLE CLIMB  (temple-climb/index.html in the `games` repo)
 
-  What it is: A platform game for the whole family. Pick a monkey or a gorilla
-  and a scarf, pick a place on the map, and run, leap, bounce and swing up to
-  the golden banana. There are four places to climb: a jungle temple, a beach,
-  a forest and a snowy mountain, and a big friend waits at the top of each.
+  What it is: A platform game for the whole family. Pick a climber, a scarf and
+  a hat, pick a place on the map, and run, leap, bounce and swing up to the
+  golden banana. There are four places to climb: a jungle temple, a beach, a
+  forest and a snowy mountain, and a big friend waits at the top of each.
+  When you reach him he throws you a hat like his own, and the first time you
+  may keep it. Two of these friends, an orangutan and a white gorilla, can climb
+  too, once you have met them.
   Everything you see is drawn by code: there are no picture files.
 
   There are two ways to play the same levels:
@@ -32,6 +35,7 @@
            There, the button you were using carries on where you left off, the
            round arrow starts a new climb, and the house goes back to all games.
            The arrow keys and Space also work on the dress-up screen and the map.
+           On the dress-up screen, H changes his hat.
 
   Finding your way round this file. Search for these words in capitals:
     SETTINGS           numbers that are safe to play with
@@ -41,20 +45,23 @@
     READING THE LEVEL  turns the letters into walls, vines and bananas
     HARD MODE          running, jumping, walls, vines, getting hurt
     EASY MODE          the climber who plays by himself
-    THE FRIEND, SURPRISES   who waits at the top, and the things you can tap on the way
+    THE FRIEND, THE GIFT    who waits at the top, and the hat he throws you
+    SURPRISES          the things you can tap on the way
     THE GAME LOOP      update, then draw, again and again
     DRAWING            the biggest part. You can change the game without reading it.
-                       WHAT EACH PLACE LOOKS LIKE is the table that ties it together.
+                       WHAT EACH PLACE LOOKS LIKE is the table that ties it together,
+                       and HATS is what the friends wear (and you too, once you have met them).
     INPUT              fingers, mouse and keys
     WHO'S CLIMBING? and WHERE TO?   the dress-up screen and the map
 
   Ideas for what to add next:
     - More places: under the sea, a desert with a pyramid, a volcano, the moon.
-    - The friends at the top as climbers, once you have found them.
+    - Hard mode: a see-through copy of your fastest climb to race against.
     - Hard mode: notes that keep climbing for as long as you don't stop.
     - New things in the rooms: moving platforms, stones that crumble, slides.
     - A game controller for hard mode (the browser's Gamepad API).
     - Music and birdsong. A mute button for parents.
+    - Playing without internet, in the car or on a plane (a "service worker").
     - Three hidden stars in every place for grown-ups to hunt for.
 -->
 <html lang="en">
@@ -232,10 +239,18 @@
     #restartButton { right: max(16px, env(safe-area-inset-right)); }
     #restartButton svg { width: 70%; height: 70%; fill: none; stroke: #2b2d42; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
 
-    /* Who's climbing? The two climbers are drawn on the canvas underneath,
-       standing where the two see-through .climber buttons are. Upright, the
-       scarves go below them. On a wide screen they go beside them. */
+    /* Who's climbing? The climbers are drawn on the canvas underneath, and
+       JavaScript puts a see-through .climber button over each of them (see
+       lineUp). The rest is built from square cells, 4 by 4: two rows of
+       scarves, then four hats next to the big green button. On a tall screen
+       they go below the climbers, on a wide one beside them. On an iPad held
+       upright there is room for all 8 columns in a row. */
     #dressScreen {
+      /* How big a cell is. Everything else is worked out from it. JavaScript
+         fills in --tall (1% of the height of the window) and --rows. CSS has
+         a unit for the height too, vh, but on an iPhone that one counts the
+         part behind the address bar as well. */
+      --cell: clamp(44px, min(21vmin, calc(46 * var(--tall) / var(--rows))), 108px);
       position: fixed;
       top: 0;
       left: 0;
@@ -245,13 +260,15 @@
       flex-direction: column;
       padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     }
-    #stage { flex: 1 1 0; display: flex; min-height: 0; }
-    .climber { flex: 1 1 0; padding: 0; border: none; border-radius: 24px; background: none; cursor: pointer; }
-    #wardrobe { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    #scarves { display: flex; flex-wrap: wrap; justify-content: center; width: calc(4 * (clamp(60px, 18vmin, 92px) + 12px)); }
-    .scarf {
-      width: clamp(60px, 18vmin, 92px);
-      height: clamp(60px, 18vmin, 92px);
+    #stage { flex: 1 1 0; position: relative; min-height: 0; }
+    .climber { position: absolute; padding: 0; border: none; border-radius: 24px; background: none; cursor: pointer; }
+    #wardrobe { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; }
+    #scarves, #hats { display: flex; flex-wrap: wrap; justify-content: center; }
+    #scarves { width: calc(4 * var(--cell)); }
+    #hats { width: calc(2 * var(--cell)); }
+    .scarf, .hat {
+      width: calc(var(--cell) - 12px);
+      height: calc(var(--cell) - 12px);
       margin: 6px;
       padding: 0;
       border: 5px solid rgba(255, 255, 255, 0.5);
@@ -259,20 +276,33 @@
       cursor: pointer;
       transition: transform 0.15s;
     }
-    .scarf.chosen { border-color: white; transform: scale(1.14); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.35); }
+    .scarf.chosen, .hat.chosen { border-color: white; transform: scale(1.14); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.35); }
+    .hat { background: #ffe9bd; overflow: hidden; }
+    .hat canvas { display: block; width: 100%; height: 100%; transition: filter 0.4s; }
+    .hat.dark { background: rgba(150, 205, 210, 0.35); border-color: rgba(255, 255, 255, 0.2); }
+    .hat.dark canvas { filter: brightness(0) opacity(0.6); }          /* you haven't met its owner yet: only its shadow */
+    .hat.fresh { animation: pulse 0.4s ease-in-out infinite alternate; }    /* new! */
+    .hat.shy { animation: shy 0.4s; }
+    @keyframes shy {
+      25% { transform: translateX(-6px) rotate(-9deg); }
+      75% { transform: translateX(6px) rotate(9deg); }
+    }
     #goButton {
-      width: clamp(92px, 27vmin, 160px);
-      height: clamp(92px, 27vmin, 160px);
-      margin: 2.5vmin 0 1vmin;
+      width: calc(2 * var(--cell) - 32px);
+      height: calc(2 * var(--cell) - 32px);
+      margin: 12px 16px 20px;
       background: #34c759;
       box-shadow: 0 8px 0 #1f9a40;
       animation: pulse 0.9s ease-in-out infinite alternate;
     }
     .back { top: max(12px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); }
     .back svg { width: 62%; height: 62%; fill: none; stroke: #2b2d42; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+    @media (orientation: portrait) and (min-width: 700px) {
+      #dressScreen { --cell: min(calc((100vw - 24px) / 8), 130px); }
+    }
     @media (orientation: landscape) {
-      #dressScreen { flex-direction: row; }
-      #wardrobe { padding: 0 2vmin; }
+      #dressScreen { --cell: clamp(44px, min(21vmin, calc((100 * var(--tall) - 40px) / var(--rows))), max(108px, 12vmin)); flex-direction: row; }
+      #wardrobe { width: calc(4 * var(--cell) + 1px); margin: 0 2vmin; }
     }
 
     /* Where to? A photo of every place, two by two, or side by side on a wide screen. */
@@ -297,6 +327,7 @@
       background: #fffdf6;
       box-shadow: 0 1vmin 2.4vmin rgba(20, 60, 90, 0.4);
       cursor: pointer;
+      position: relative;
       transform: rotate(-1.6deg);
       transition: transform 0.35s;
     }
@@ -305,6 +336,19 @@
     .photo.going { transform: scale(1.28); z-index: 1; }
     .photo canvas { display: block; width: var(--wide); height: calc(var(--wide) * 1.3); border-radius: 1.2vmin; background: #d8efe9; opacity: 0; transition: opacity 0.5s; }
     .photo.taken canvas { opacity: 1; }
+    .photo .face {                                   /* who waits at the top: a round sticker on the corner of the photo */
+      position: absolute;
+      top: calc(var(--wide) * -0.05);
+      right: calc(var(--wide) * -0.05);
+      width: calc(var(--wide) * 0.36);
+      height: calc(var(--wide) * 0.36);
+      border: calc(var(--wide) * 0.025) solid #fffdf6;
+      border-radius: 50%;
+      background: #ffd98a;
+      box-shadow: 0 0.4vmin 1.2vmin rgba(20, 60, 90, 0.45);
+      opacity: 1;
+    }
+    .photo .face.dark { background: #a9dbe0; }
     .note { height: max(7vmin, 34px); display: flex; align-items: center; justify-content: center; font-size: max(4.2vmin, 18px); font-weight: 800; color: #7a4a1c; white-space: pre; }
     @media (orientation: landscape) {
       #photos { flex-wrap: nowrap; }
@@ -362,14 +406,12 @@
     </button>
   </div>
 
-  <!-- Who's climbing? No words, because the players can't read yet. -->
+  <!-- Who's climbing? No words, because the players can't read yet. JavaScript puts the climbers, the scarves and the hats in. -->
   <div id="dressScreen" hidden>
-    <div id="stage">
-      <button class="climber" id="monkeyButton" aria-label="Monkey"></button>
-      <button class="climber" id="gorillaButton" aria-label="Gorilla"></button>
-    </div>
+    <div id="stage"></div>
     <div id="wardrobe">
       <div id="scarves"></div>
+      <div id="hats"></div>
       <button class="play" id="goButton" aria-label="Go">
         <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
       </button>
@@ -411,27 +453,31 @@
     // ====================================================================
     const APES = {
       monkey: {
+        name: "Monkey",
         fur: "#9c6541", furDark: "#774a2d", furLight: "#b98058",          // fur: normal, in the shade, in the light
         skin: "#f9d6ac", skinDark: "#e2ae7e", line: "#38201a",            // face and hands, tummy, and the line round him
         body: 0.15, arm: 0.09, armLong: 0.38, shoulder: 0.045, hand: 0.058, leg: 0.105, ear: 0.092, tail: true, big: false,
       },
       gorilla: {
+        name: "Gorilla",
         fur: "#5d6680", furDark: "#434a61", furLight: "#7d87a4",
         skin: "#d3bdb6", skinDark: "#b39b96", line: "#1d2030",
         body: 0.205, arm: 0.135, armLong: 0.45, shoulder: 0.09, hand: 0.078, leg: 0.125, ear: 0.058, tail: false, big: true,
       },
       orangutan: {
+        name: "Orangutan",
         fur: "#dd7a34", furDark: "#a9531f", furLight: "#f5a45c",
         skin: "#f0cda6", skinDark: "#cf9f78", line: "#3d1c12",
         body: 0.205, arm: 0.125, armLong: 0.5, shoulder: 0.09, hand: 0.078, leg: 0.12, ear: 0.045, tail: false, big: true,
       },
       snowGorilla: {
+        name: "White gorilla",
         fur: "#f3f7fd", furDark: "#bccbe2", furLight: "#ffffff",
         skin: "#a9bddd", skinDark: "#879dc6", line: "#2b3a5e",
         body: 0.21, arm: 0.14, armLong: 0.45, shoulder: 0.09, hand: 0.08, leg: 0.13, ear: 0.055, tail: false, big: true,
       },
     };
-    const CLIMBERS = ["monkey", "gorilla"];                               // the ones you can play as. The others wait at the top.
+    const STARTERS = ["monkey", "gorilla"];                               // the ones you can play as from the start. The others join in once you have met them at the top.
 
     // ====================================================================
     // THE PLACES. Each place is a list of rooms, and each room is a picture
@@ -473,7 +519,7 @@
     const PLACES = {
       temple: {
         title: "Jungle temple",
-        friend: { kind: "gorilla", hat: "flowers", silver: true },        // who waits at the top
+        friend: { kind: "gorilla", hat: "flowers", silver: true },        // who waits at the top: a name from APES, and what he wears: a name from HATS
         rooms: [
           { // The jungle floor: a gap, a hanging plank and a first vine.
             look: "earth", inside: false, dark: 0, picture: `
@@ -925,6 +971,18 @@
     const GOLDEN_BANANA = '<svg class="icon" viewBox="-48 -44 96 88"><g transform="rotate(20)"><path d="M-40 -20 Q0 56 40 -20 Q0 12 -40 -20 Z" fill="#ffb81f" stroke="#9a5a08" stroke-width="7" stroke-linejoin="round"/><path d="M-38 -21 Q0 40 38 -21 Q0 12 -38 -21 Z" fill="#ffe873"/></g></svg>';
     const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319];   // the notes C D E G A C D E. Any of them sound nice together.
 
+    // Everybody who can climb: the ones from the start, and then the friend at the top of every place.
+    const CLIMBERS = STARTERS.slice();                            // slice() makes a copy of a list
+    for (const name in PLACES) {
+      const kind = friendOf(name).kind;
+      if (APES[kind] && !CLIMBERS.includes(kind)) CLIMBERS.push(kind);
+    }
+
+    // The friend at the top of a place: who he is and what he wears. ({} = there is nobody.)
+    function friendOf(name) {
+      return PLACES[name].friend || {};
+    }
+
     // The names our scores are saved under. All of your games share one storage
     // area on github.io, so each key starts with the game's name to avoid mix-ups.
     // These three are kept for every place. The temple came first, so its keys are just these.
@@ -934,8 +992,10 @@
     const SAVE_STARS = "games.temple-climb.stars";                  // easy mode: one star for every golden banana
     const SAVE_PLACE = "games.temple-climb.place";                  // where you climbed last: a name from PLACES
     const SAVE_LAST_MODE = "games.temple-climb.lastMode";           // "easy" or "hard", so Space can start the one you like
-    const SAVE_CLIMBER = "games.temple-climb.climber";              // "monkey" or "gorilla"
-    const SAVE_SCARF = "games.temple-climb.scarf.";                 // + "monkey" or "gorilla": the scarf each one wore last
+    const SAVE_CLIMBER = "games.temple-climb.climber";              // who climbed last: a name from APES
+    const SAVE_SCARF = "games.temple-climb.scarf.";                 // + a name from APES: the scarf each one wore last
+    const SAVE_HATS = "games.temple-climb.hats.";                   // + a name from APES: his hats, with a space between them
+    const SAVE_MET = "games.temple-climb.met";                      // the places whose friend has joined you, with a space between them
 
     // ====================================================================
     // PAGE ELEMENTS. Grab the HTML pieces we need to talk to.
@@ -946,8 +1006,9 @@
     const hud = document.getElementById("hud");
     const startScreen = document.getElementById("startScreen");
     const dressScreen = document.getElementById("dressScreen");
-    const climberButtons = { monkey: document.getElementById("monkeyButton"), gorilla: document.getElementById("gorillaButton") };
+    const stage = document.getElementById("stage");
     const scarvesBox = document.getElementById("scarves");
+    const hatsBox = document.getElementById("hats");
     const goButton = document.getElementById("goButton");
     const dressBack = document.getElementById("dressBack");
     const mapScreen = document.getElementById("mapScreen");
@@ -977,8 +1038,15 @@
     let run = null;              // this climb (an object, like a Python dict): its time, bananas and hearts. newRun() makes it.
     let level = null;            // the place he is in: its walls, vines, bananas... buildLevel() makes it from PLACES.
     let hero = null;             // the climber. newHero() makes him.
-    const outfit = { kind: "monkey", scarves: { monkey: "#ff6fb5", gorilla: "#3fa7f5" } };   // who is climbing, and the scarf each of them wears
-    let actors = [];             // the two climbers on the dress-up screen
+    const outfit = {             // who is climbing, and what each of them wears
+      kind: "monkey",
+      scarves: { monkey: "#ff6fb5", gorilla: "#3fa7f5", orangutan: "#3ecf5a", snowGorilla: "#ff4b4b" },
+      hats: { monkey: [], gorilla: [], orangutan: ["leaves"], snowGorilla: ["woolly"] },       // names from HATS
+    };
+    let met = [];                // the places whose friend has joined you. You can play as him and wear his hat.
+    let joining = [];            // the places whose friend you have only just met. He joins in on the dress-up screen...
+    let joinWait = 0;            // ...in this many seconds
+    let actors = [];             // the climbers on the dress-up screen
     let camera = { x: 0, y: 0, lead: 0, floor: 0 };   // x, y = the world position in the middle of the screen
     let bits = [];               // short-lived bits: dust, leaves, sparkles, confetti
     let partyTime = 0;           // seconds of party left
@@ -1077,15 +1145,23 @@
       return where === "temple" ? key : key + "." + where;
     }
 
-    // Who climbed last time, where, and in which scarves. Anything we don't recognize is ignored.
+    // Who climbed last time, where, and what they all wore. Anything we don't recognize is ignored.
     function loadOutfit() {
+      const names = Object.keys(PLACES);
       const where = loadText(SAVE_PLACE);
-      if (Object.keys(PLACES).includes(where)) place = where;
+      if (names.includes(where)) place = where;
+      met = (loadText(SAVE_MET) || "").split(" ").filter((name) => names.includes(name));
+      // You have been to the top, but his friend hasn't joined you yet? Then he is about to.
+      joining = names.filter((name) => !met.includes(name) && loadNumber(slot(SAVE_STARS, name)) + loadNumber(slot(SAVE_BEST_TIME, name)) > 0);
+      const mine = met.concat(joining).map((name) => friendOf(name).hat);             // every hat you have been given
+
       const kind = loadText(SAVE_CLIMBER);
-      if (CLIMBERS.includes(kind)) outfit.kind = kind;
+      if (CLIMBERS.includes(kind) && joined(kind)) outfit.kind = kind;
       for (const each of CLIMBERS) {
         const scarf = loadText(SAVE_SCARF + each);
-        if (SCARVES.includes(scarf)) outfit.scarves[each] = scarf;
+        outfit.scarves[each] = SCARVES.includes(scarf) ? scarf : outfit.scarves[each] || SCARVES[0];
+        const hats = loadText(SAVE_HATS + each);
+        outfit.hats[each] = hats === null ? outfit.hats[each] || [] : hats.split(" ").filter((hat) => mine.includes(hat));
       }
     }
 
@@ -1109,6 +1185,7 @@
       canvas.width = Math.max(1, Math.round(width * sharpness));
       canvas.height = Math.max(1, Math.round(height * sharpness));
       ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+      dressScreen.style.setProperty("--tall", height / 100 + "px");      // the dress-up screen's CSS wants to know, too
 
       // How big is a block? Big enough to see well, small enough to see what
       // is coming. Easy mode zooms in a little. Rounded to a whole number of
@@ -1175,7 +1252,7 @@
             if (letter === "c") level.bowls.push({ x: x, y: y, lit: false, flare: 0 });
             if (letter === "w") addGlass(left + c, y);
             if (letter === "m") level.faces.push({ x: x, y: y + 0.5 });
-            if (letter === "f") level.friend = newFriend(x, y);
+            if (letter === "f") level.friend = newFriend(friendOf(place), x, y);
             if (letter === "*") level.photo = { x: x, y: y };
             if (letter === "u") addWide(level.bouncers, left + c, { y: y + 1, dip: 0, speed: 0 });       // dip = how far it is pressed down
             if (wet(letter) && !wet((rows[r - 1] || "")[c])) addWide(level.pools, left + c, { y: y + 0.7 });
@@ -1261,6 +1338,12 @@
         const last = level.rooms[level.rooms.length - 1];
         level.goal = { x: last.right - 2.5, y: (last.bottom + last.top) / 2 };
       }
+      const looks = friendOf(place);
+      if (level.friend && !APES[looks.kind]) {
+        console.warn("PLACES, " + place + ": the friend is called \"" + looks.kind + "\", but there is nobody of that name in APES. A gorilla has taken his place.");
+        level.friend.kind = "gorilla";
+      }
+      if (looks.hat && !HATS[looks.hat]) console.warn("PLACES, " + place + ": the friend's hat is called \"" + looks.hat + "\", but there is no hat of that name in HATS. He wears none now.");
       if (level.friend && Math.abs(level.friend.x - level.goal.x) > 5) {
         console.warn("PLACES, " + place + ": the f is more than 5 letters from the g, so a phone held upright can't show them both.");
       }
@@ -1354,7 +1437,7 @@
       mode = newMode;
       forgetScenery();
       buildLevel();                                               // everything back in its place
-      run = { time: 0, bananas: 0, hearts: HEARTS, finished: false, bowl: level.start };
+      run = { time: 0, bananas: 0, hearts: HEARTS, finished: false, bowl: level.start, gift: null };
       hero = newHero(level.start.x, level.start.y);
       bits = [];
       partyTime = 0;
@@ -1371,6 +1454,8 @@
       return {
         kind: kind,              // "monkey", "gorilla"...: a name from APES
         scarf: scarf,            // a color, or "rainbow", or null for no scarf
+        hats: [],                // names from HATS
+        dark: false,             // true = only a dark shape with eyes: somebody you haven't met yet
         x: x, y: y,              // the spot between his feet
         vx: 0, vy: 0,            // v = velocity: how fast he moves right and up, in blocks per second
         facing: 1,               // 1 = looking right, -1 = looking left
@@ -1390,6 +1475,7 @@
 
     function newHero(x, y) {
       return Object.assign(newPuppet(outfit.kind, outfit.scarves[outfit.kind], x, y), {
+        hats: outfit.hats[outfit.kind],
         onGround: true,
         wall: 0,                 // which side he is touching a wall on: 1 = right, -1 = left, 0 = no wall
         grip: 0,                 // how far down the vine his hands are
@@ -2041,6 +2127,10 @@
       hero.safeTime = 0;                                                  // no blinking at the party
       run.finished = true;
       partyTime = PARTY_SECONDS;
+      const first = !met.includes(place) && !joining.includes(place);     // is this the first time you are up here?
+      const hat = friendOf(place).hat;
+      if (first) joining.push(place);
+      if (level.friend && HATS[hat] && !hero.hats.includes(hat)) run.gift = { hat: hat, keep: first, time: 0 };
       shake = 0.5;
       burst(level.goal.x, level.goal.y, 40, COLORS, 9);
       playTone(196, 98, 1.2, 0.3, 0, "triangle");                         // a big gong...
@@ -2059,12 +2149,11 @@
     // THE FRIEND AT THE TOP. Every place has a different one. He waves when
     // the climber gets close, and at the party he drums on his chest and dances.
     // ====================================================================
-    function newFriend(x, y) {
-      const looks = PLACES[place].friend;
+    function newFriend(looks, x, y) {
       return Object.assign(newPuppet(looks.kind, looks.scarf || null, x, y), {
         size: 1.9,               // how many blocks tall he is
         silver: looks.silver,    // grown-up gorillas have silver backs
-        hat: looks.hat,          // a name from HATS
+        hats: looks.hat ? [looks.hat] : [],
         mood: "sit",
         fun: 0,                  // seconds of drumming left after a tap
         lift: 0,                 // how high he is jumping
@@ -2089,6 +2178,54 @@
       }
       drum(friend, dt, 0.38);
       animate(friend, dt);
+    }
+
+    // THE GIFT. If you aren't wearing the same hat as the friend at the top, he throws you one, so
+    // that you match. It takes off after one second of the party, and lands on the climber's head one
+    // second later. The first time, it is yours to keep. After that he only wears it for the party.
+    function moveGift(dt) {
+      const gift = run.gift;
+      if (!gift) return;
+      const before = gift.time;
+      gift.time += dt;
+      if (before < 1 && gift.time >= 1) playTone(300, 1300, 0.9, 0.12, 0);                    // wheee...
+      if (gift.time < 2) return;
+      run.gift = null;
+      hero.hats = changeHats(hero.hats, gift.hat);
+      if (gift.keep) {
+        outfit.hats[hero.kind] = hero.hats;                               // he still has it on for the next climb
+        save(SAVE_HATS + hero.kind, hero.hats.join(" "));
+      }
+      hero.stretch = -0.25;                                               // ...plop!
+      const head = headOf(hero);
+      burst(head.x, head.y, 30, COLORS, 6);
+      playTone(420, 160, 0.16, 0.22, 0, "triangle");
+      playTune([784, 1047, 1319, 1568], 0.12);
+    }
+
+    // Where the middle of a puppet's head is, as a world position.
+    function headOf(who) {
+      const size = who.size || 1;                                         // (only the friend has a size. He is a big one.)
+      return { x: who.x + who.pose.headX * who.facing * size, y: who.y + (who.lift || 0) + who.pose.headY * size };
+    }
+
+    function drawGift() {
+      const gift = run.gift;
+      if (!gift || gift.time < 1) return;
+      const share = gift.time - 1;                                        // 0 = still with the friend, 1 = on the climber's head
+      const from = headOf(level.friend);
+      const to = headOf(hero);
+      const middle = HATS[gift.hat].middle;
+      const size = mix(level.friend.size, 1, share);                      // it shrinks on the way, or it would never fit
+      const bump = Math.sin(share * Math.PI);                             // up and down again: 0, 1, 0
+      ctx.save();
+      ctx.translate(screenX(mix(from.x, to.x, share)), screenY(mix(from.y + middle * level.friend.size, to.y + middle, share) + bump * 1.6));
+      ctx.scale(hero.facing * unit * size * (1 + bump * 0.35), -unit * size * (1 + bump * 0.35));
+      ctx.rotate(share * Math.PI * 4);                                    // two turns
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      HATS[gift.hat].draw({ headX: 0, headY: -middle, look: 0 });
+      ctx.restore();
     }
 
     // ====================================================================
@@ -2125,7 +2262,7 @@
         awake: 0,                // the stone face: how open its eyes are
         rope: 18,                // the parrot: how long the ropes of its swing are
         inside: "",              // the chest: what is in it this time
-        baby: null,              // the chest: a little monkey or gorilla, if that is what's in it
+        baby: null,              // the chest: a little monkey, gorilla or another climber, if that is what's in it
       };
     }
 
@@ -2202,7 +2339,7 @@
       playTone(190, 340, 0.22, 0.1, 0, "triangle");                       // a creaky lid
       playTune([784, 988, 1175, 1568], 0.2);
       if (chest.inside === "baby") {
-        chest.baby = newPuppet(pick(["monkey", "gorilla"]), pick(SCARVES), chest.x, chest.y);
+        chest.baby = newPuppet(pick(CLIMBERS.filter(joined)), pick(SCARVES), chest.x, chest.y);
         chest.baby.mood = "wave";
         return;
       }
@@ -2336,11 +2473,16 @@
 
     // What the climbers say when you pick them.
     function sayHello(who) {
-      if (APES[who.kind].big) {
+      if (who.kind === "monkey") {
+        for (const [delay, high] of [[0, 860], [0.13, 860], [0.28, 1180]]) playTone(600, high, 0.1, 0.14, delay);      // "ooh ooh aah!"
+      } else if (who.kind === "orangutan") {
+        playTone(300, 900, 0.34, 0.16, 0);                                // "whoooo-hoo!"
+        playTone(960, 480, 0.3, 0.15, 0.36);
+      } else if (who.kind === "snowGorilla") {
+        for (let i = 0; i < 9; i++) playTone(270 - i * 5, 210 - i * 5, 0.05, 0.17, i * 0.075, "triangle");              // "brrrrrr!"
+      } else {
         playTone(240, 330, 0.18, 0.2, 0, "triangle");                     // "hoo hoo!"
         playTone(260, 200, 0.26, 0.2, 0.2, "triangle");
-      } else {
-        for (const [delay, high] of [[0, 860], [0.13, 860], [0.28, 1180]]) playTone(600, high, 0.1, 0.14, delay);      // "ooh ooh aah!"
       }
     }
 
@@ -2441,6 +2583,7 @@
       if (mode === "hard" && state === "playing") clockLabel.textContent = showTime(run.time);
 
       if (hero.move === "cheer" && state === "playing") {
+        moveGift(dt);
         partyTime -= dt;
         if (Math.random() < dt * 5) {
           burst(hero.x + (Math.random() - 0.5) * 8, hero.y + 1 + Math.random() * 4, 14, COLORS, 6);
@@ -2576,6 +2719,7 @@
       drawGoal();
       for (const walker of level.walkers) if (!walker.gone && inView(walker.x, walker.y)) drawWalker(walker);
       if (state !== "dress") drawHero();
+      drawGift();
       for (const pool of level.pools) drawPool(pool);
       drawBits();
       drawDarkness();
@@ -5419,6 +5563,19 @@
           footAX: 0.13, footAY: 0.03, footBX: -0.14, look: 0, mouth: 1,
         });
       }
+      if (who.mood === "star") {                                          // arms and legs out, for a cartwheel
+        return pose({
+          hipY: 0.36, chestX: 0, chestY: 0.55, headX: 0, headY: 0.87, handAX: 0.48, handAY: 0.96, handBX: -0.48, handBY: 0.96,
+          footAX: 0.31, footAY: 0.03, footBX: -0.31, footBY: 0.03, look: 0, mouth: 1,
+        });
+      }
+      if (who.mood === "shake") {                                         // like a wet dog
+        const swing = Math.sin(clock * 34);
+        return pose({
+          hipX: -swing * 0.03, hipY: 0.25, chestX: 0.01 + swing * 0.03, chestY: 0.45, headX: 0.02 + swing * 0.08, headY: 0.77,
+          handAX: 0.36 - swing * 0.09, handAY: 0.36, handBX: -0.34 - swing * 0.09, handBY: 0.36, footAX: 0.15, footBX: -0.16, look: swing, mouth: 0.1,
+        });
+      }
       if (who.move === "bubble") {
         return pose({
           hipY: 0.32, headX: 0.05, headY: 0.7, handAX: 0.18, handAY: 0.34, handBX: 0.08, handBY: 0.3,
@@ -5524,7 +5681,7 @@
       who.stride += Math.abs(who.vx) * dt * (who.skating ? 1.1 : APES[who.kind].big ? 3.7 : 4.4);
       who.stretch *= Math.exp(-11 * dt);
       const target = poseNow(who);
-      const quick = who.mood === "drum" || (who.move === "ground" && Math.abs(who.vx) > 0.6);
+      const quick = who.mood === "drum" || who.mood === "shake" || (who.move === "ground" && Math.abs(who.vx) > 0.6);
       const rate = ease(quick ? 45 : 24, dt);
       for (const part in target) who.pose[part] += (target[part] - who.pose[part]) * rate;       // "in" goes through the names: hipX, hipY...
 
@@ -5566,6 +5723,7 @@
     // round. While `edge` is above 0 we are doing the first of the two.
     let edge = 0;
     let ink = "#38201a";
+    let silhouette = null;       // while this is a color, every part is drawn in it, and all you see is a shape
 
     function inked(color, thick, paint) {
       ink = color;
@@ -5576,7 +5734,7 @@
     }
 
     function blob(x, y, rx, ry, color, turn) {
-      ctx.fillStyle = edge > 0 ? ink : color;
+      ctx.fillStyle = silhouette || (edge > 0 ? ink : color);
       oval(ctx, x, y, rx + edge, ry + edge, turn);
     }
 
@@ -5587,7 +5745,7 @@
       const dy = y2 - y1;
       const gap = Math.hypot(dx, dy) || 0.001;
       const bow = Math.sqrt(Math.max(0, long * long - gap * gap)) * bend;
-      ctx.strokeStyle = edge > 0 ? ink : color;
+      ctx.strokeStyle = silhouette || (edge > 0 ? ink : color);
       ctx.lineWidth = thick + edge * 2;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
@@ -5599,7 +5757,7 @@
     function chain(directions, x, y, piece, thick, color) {
       ctx.lineWidth = thick + edge * 2;
       directions.forEach((direction, i) => {
-        ctx.strokeStyle = edge > 0 ? ink : color(i);
+        ctx.strokeStyle = silhouette || (edge > 0 ? ink : color(i));
         ctx.beginPath();
         ctx.moveTo(x, y);
         x += Math.cos(direction) * piece;
@@ -5631,12 +5789,15 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
+      silhouette = who.dark ? DARK : null;
       inked(looks.line, 0.03, () => drawShape(who, p, looks));
-      drawFaceOf(who, p, looks);
-      if (who.hat) HATS[who.hat](p);
+      if (!who.dark) drawFaceOf(who, p, looks);
+      for (const hat in HATS) if (who.hats.includes(hat)) HATS[hat].draw(p);
 
       // The near arm goes over everything, with its own thin line. (Unless it is raised: see drawShape.)
       if (!armRaised(p)) inked(looks.line, 0.02, () => drawNearArm(p, looks));
+      silhouette = null;
+      if (who.dark) drawEyesInTheDark(who, p);
 
       if (who.move === "bubble") {
         ctx.fillStyle = "rgba(190, 236, 255, 0.28)";
@@ -5764,63 +5925,91 @@
       }
     }
 
-    // What the big friend at the top wears on his head.
+    // Somebody you haven't met yet: two eyes in a dark shape. They look about, and they blink.
+    const DARK = "#0c2129";
+
+    function drawEyesInTheDark(who, p) {
+      const blink = (clock + who.x * 0.7) % 3.6 < 0.13;
+      const glance = Math.sin(clock * 0.9 + who.x) * 0.016;
+      for (const side of [-0.079, 0.083]) {
+        const x = p.headX + p.look * 0.06 + side;
+        blob(x, p.headY + 0.025, 0.058, blink ? 0.008 : 0.068, "#fff4cf");
+        if (blink) continue;
+        blob(x + glance, p.headY + 0.022, 0.032, 0.042, DARK);
+        blob(x + glance + 0.012, p.headY + 0.04, 0.011, 0.013, "#ffffff");
+      }
+    }
+
+    // HATS. What the friends at the top wear, and what you can wear once they have given you one.
+    //   where: "eyes" or "head". A climber can wear one of each at the same time.
+    //   middle: how high above the middle of a head the middle of the hat is
+    //   wide: how wide it is, in blocks
+    //   draw: draws it on the head of a puppet with pose p
+    // They are drawn in this order, so that a hat goes over the glasses.
     const HATS = {
-      leaves(p) {
-        for (let i = 0; i < 9; i++) {
-          const angle = 0.35 + i * 0.31;
-          const out = i % 2 === 0 ? 0.25 : 0.215;
-          blob(p.headX + Math.cos(angle) * out, p.headY + 0.065 + Math.sin(angle) * out * 0.88, 0.062, 0.031, AUTUMN[i % 4], angle + (i % 2 ? 0.5 : -0.4));
-        }
-        blob(p.headX + 0.16, p.headY + 0.2, 0.026, 0.026, "#d8313f");
-        blob(p.headX + 0.11, p.headY + 0.235, 0.026, 0.026, "#d8313f");
-      },
-      woolly(p) {
-        const x = p.headX - 0.012;
-        const y = p.headY + 0.125;
-        inked("#5a1f33", 0.022, () => {
-          blob(x - 0.01, y + 0.255, 0.072, 0.07, "#fff3dc");
-          form("#ff5d6c", () => { ctx.moveTo(x - 0.225, y); ctx.bezierCurveTo(x - 0.23, y + 0.285, x + 0.23, y + 0.285, x + 0.225, y); });
-        });
-        ctx.strokeStyle = "#fff3dc";
-        ctx.lineWidth = 0.022;
-        ctx.beginPath();
-        for (let i = 0; i <= 8; i++) ctx.lineTo(x - 0.17 + i * 0.0425, y + 0.09 + (i % 2) * 0.04);
-        ctx.stroke();
-        inked("#5a1f33", 0.02, () => blob(x, y + 0.008, 0.243, 0.044, "#fff3dc"));
-      },
-      sunglasses(p) {
-        const x = p.headX + p.look * 0.067;
-        const y = p.headY + 0.035;
-        for (const side of [-0.082, 0.085]) {
-          blob(x + side, y, 0.078, 0.066, "#1d2030");
-          blob(x + side, y, 0.062, 0.051, "#35507e");
-          blob(x + side + 0.02, y + 0.02, 0.022, 0.012, "#bfe3ff", -0.4);
-        }
-        ctx.strokeStyle = "#1d2030";
-        ctx.lineWidth = 0.025;
-        ctx.beginPath();
-        ctx.moveTo(x - 0.03, y + 0.015);
-        ctx.lineTo(x + 0.03, y + 0.015);
-        ctx.moveTo(x - 0.15, y + 0.01);
-        ctx.lineTo(p.headX - 0.22, y + 0.02);
-        ctx.moveTo(x + 0.15, y + 0.01);
-        ctx.lineTo(p.headX + 0.22, y + 0.02);
-        ctx.stroke();
-      },
-      flowers(p) {
-        const petals = ["#ff7eb6", "#ffd23f", "#ffffff", "#ff9d5c", "#b98cff"];
-        for (let i = 0; i < 5; i++) {
-          const angle = 0.5 + i * 0.535;                                  // from the front of his head, over the top, to the back
-          const x = p.headX + Math.cos(angle) * 0.22;
-          const y = p.headY + 0.07 + Math.sin(angle) * 0.2;
-          for (let petal = 0; petal < 5; petal++) {
-            blob(x + Math.cos(petal * 1.257 + i) * 0.036, y + Math.sin(petal * 1.257 + i) * 0.036, 0.031, 0.031, petals[i]);
-          }
-          blob(x, y, 0.022, 0.022, i === 1 ? "#ff8a3c" : "#ffb347");
-        }
-      },
+      sunglasses: { where: "eyes", middle: 0.035, wide: 0.44, draw: drawSunglasses },
+      flowers: { where: "head", middle: 0.22, wide: 0.57, draw: drawFlowerCrown },
+      leaves: { where: "head", middle: 0.215, wide: 0.61, draw: drawLeafCrown },
+      woolly: { where: "head", middle: 0.27, wide: 0.53, draw: drawWoollyHat },
     };
+
+    function drawLeafCrown(p) {
+      for (let i = 0; i < 9; i++) {
+        const angle = 0.35 + i * 0.31;
+        const out = i % 2 === 0 ? 0.25 : 0.215;
+        blob(p.headX + Math.cos(angle) * out, p.headY + 0.065 + Math.sin(angle) * out * 0.88, 0.062, 0.031, AUTUMN[i % 4], angle + (i % 2 ? 0.5 : -0.4));
+      }
+      blob(p.headX + 0.16, p.headY + 0.2, 0.026, 0.026, "#d8313f");
+      blob(p.headX + 0.11, p.headY + 0.235, 0.026, 0.026, "#d8313f");
+    }
+
+    function drawWoollyHat(p) {
+      const x = p.headX - 0.012;
+      const y = p.headY + 0.125;
+      inked("#5a1f33", 0.022, () => {
+        blob(x - 0.01, y + 0.255, 0.072, 0.07, "#fff3dc");
+        form("#ff5d6c", () => { ctx.moveTo(x - 0.225, y); ctx.bezierCurveTo(x - 0.23, y + 0.285, x + 0.23, y + 0.285, x + 0.225, y); });
+      });
+      ctx.strokeStyle = silhouette || "#fff3dc";
+      ctx.lineWidth = 0.022;
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) ctx.lineTo(x - 0.17 + i * 0.0425, y + 0.09 + (i % 2) * 0.04);
+      ctx.stroke();
+      inked("#5a1f33", 0.02, () => blob(x, y + 0.008, 0.243, 0.044, "#fff3dc"));
+    }
+
+    function drawSunglasses(p) {
+      const x = p.headX + p.look * 0.067;
+      const y = p.headY + 0.035;
+      for (const side of [-0.082, 0.085]) {
+        blob(x + side, y, 0.078, 0.066, "#1d2030");
+        blob(x + side, y, 0.062, 0.051, "#35507e");
+        blob(x + side + 0.02, y + 0.02, 0.022, 0.012, "#bfe3ff", -0.4);
+      }
+      ctx.strokeStyle = silhouette || "#1d2030";
+      ctx.lineWidth = 0.025;
+      ctx.beginPath();
+      ctx.moveTo(x - 0.03, y + 0.015);
+      ctx.lineTo(x + 0.03, y + 0.015);
+      ctx.moveTo(x - 0.15, y + 0.01);
+      ctx.lineTo(p.headX - 0.22, y + 0.02);
+      ctx.moveTo(x + 0.15, y + 0.01);
+      ctx.lineTo(p.headX + 0.22, y + 0.02);
+      ctx.stroke();
+    }
+
+    function drawFlowerCrown(p) {
+      const petals = ["#ff7eb6", "#ffd23f", "#ffffff", "#ff9d5c", "#b98cff"];
+      for (let i = 0; i < 5; i++) {
+        const angle = 0.5 + i * 0.535;                                  // from the front of his head, over the top, to the back
+        const x = p.headX + Math.cos(angle) * 0.22;
+        const y = p.headY + 0.07 + Math.sin(angle) * 0.2;
+        for (let petal = 0; petal < 5; petal++) {
+          blob(x + Math.cos(petal * 1.257 + i) * 0.036, y + Math.sin(petal * 1.257 + i) * 0.036, 0.031, 0.031, petals[i]);
+        }
+        blob(x, y, 0.022, 0.022, i === 1 ? "#ff8a3c" : "#ffb347");
+      }
+    }
 
     function drawBits() {
       for (const bit of bits) {
@@ -5910,10 +6099,10 @@
       ctx.beginPath();
       path();
       ctx.closePath();
-      ctx.fillStyle = edge > 0 ? ink : color;
+      ctx.fillStyle = silhouette || (edge > 0 ? ink : color);
       ctx.fill();
       if (edge > 0) {
-        ctx.strokeStyle = ink;
+        ctx.strokeStyle = silhouette || ink;
         ctx.lineWidth = edge * 2;
         ctx.stroke();
       }
@@ -7203,7 +7392,8 @@
         if (state !== "start") showStartScreen();
         return;
       }
-      if ((state === "dress" || state === "map") && event.code.startsWith("Arrow")) {
+      const picking = event.code.startsWith("Arrow") || (state === "dress" && event.code === "KeyH");
+      if ((state === "dress" || state === "map") && picking) {
         event.preventDefault();
         if (state === "dress") dressUpKey(event.code);
         else mapKey(event.code);
@@ -7246,7 +7436,6 @@
       wakeSound();
       openDressUp(mode);
     });
-    for (const kind in climberButtons) climberButtons[kind].addEventListener("click", () => chooseClimber(kind));
     goButton.addEventListener("click", openMap);
     dressBack.addEventListener("click", showStartScreen);
     mapBack.addEventListener("click", () => openDressUp(mode));
@@ -7255,8 +7444,23 @@
 
     // ====================================================================
     // WHO'S CLIMBING? The dress-up screen, before every climb. Tap an animal
-    // and it shows off. Tap a color and it puts that scarf on.
+    // and it shows off. Tap a color and it puts that scarf on. Tap a hat and
+    // it goes on. Tap it again and it comes off.
+    //
+    // The friends from the top of each place stand in the back row. Until you
+    // have met them they are only dark shapes, and so are their hats.
     // ====================================================================
+    const climberButtons = {};                                            // the see-through button over each animal: climberButtons.monkey and so on
+    const hatButtons = {};                                                // hatButtons.flowers and so on
+
+    for (const kind of CLIMBERS) {
+      const button = document.createElement("button");
+      button.className = "climber";
+      button.addEventListener("click", () => chooseClimber(kind));
+      stage.prepend(button);                                              // prepend = put it before the others, so the front row ends up on top
+      climberButtons[kind] = button;
+    }
+
     for (const color of SCARVES) {
       const button = document.createElement("button");
       button.className = "scarf";
@@ -7266,24 +7470,100 @@
       scarvesBox.append(button);
     }
 
+    for (const name in PLACES) {
+      const hat = friendOf(name).hat;
+      if (!HATS[hat] || hatButtons[hat]) continue;                        // two friends with the same hat need only one button
+      const button = document.createElement("button");
+      const page = hiddenCanvas(240, 240);                                // (it is only hidden until we put it on the button)
+      button.className = "hat";
+      button.append(page);
+      button.addEventListener("click", () => chooseHat(hat));
+      hatsBox.append(button);
+      hatButtons[hat] = button;
+      ctx = page.getContext("2d");                                        // draw it once, with the same code that draws it on a head
+      ctx.translate(120, 120);
+      ctx.scale(205 / HATS[hat].wide, -205 / HATS[hat].wide);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      HATS[hat].draw({ headX: 0, headY: -HATS[hat].middle, look: 0 });
+      ctx = screenPen;
+    }
+    // How many rows of cells is that? The scarves go four in a row, the hats two in a row (next to the green button, which is two high).
+    dressScreen.style.setProperty("--rows", Math.ceil(SCARVES.length / 4) + Math.max(2, Math.ceil(Object.keys(hatButtons).length / 2)));
+
+    // Can you play as him yet?
+    function joined(kind) {
+      return STARTERS.includes(kind) || met.some((name) => friendOf(name).kind === kind);
+    }
+
+    // Has somebody given you this hat?
+    function gotHat(hat) {
+      return met.some((name) => friendOf(name).hat === hat);
+    }
+
+    // Put a hat on, or take it off if he is wearing it. It takes the place of
+    // whatever was on that part of his head. (filter keeps the ones for which the answer is true.)
+    function changeHats(hats, hat) {
+      if (hats.includes(hat)) return hats.filter((each) => each !== hat);
+      return hats.filter((each) => HATS[each].where !== HATS[hat].where).concat(hat);
+    }
+
     function openDressUp(newMode) {
-      newRun(newMode);                                                    // the bottom of the climb, behind the two of them
+      newRun(newMode);                                                    // the bottom of the climb, behind them
       actors = [];
       for (const kind of CLIMBERS) {
-        const actor = newPuppet(kind, outfit.scarves[kind], 0, 0);
+        const actor = newPuppet(kind, outfit.scarves[kind], actors.length * 1.3, 0);        // (different x, so that they don't all blink at once)
+        actor.hats = outfit.hats[kind];
+        actor.dark = !joined(kind);
         actor.glow = kind === outfit.kind ? 1 : 0;                        // 1 = chosen: bigger, and in the light
         actor.show = 0;                                                   // seconds left of showing off
         actor.lift = 0;                                                   // how high it is jumping
-        actors.push(actor);
+        actor.standX = actor.standY = actor.block = 0;                    // where it stands on the screen, and how many pixels one block is. See lineUp().
+        actor.fresh = false;                                              // true = he has just joined, and waves until you pick somebody
+        actors.unshift(actor);                                            // unshift = put it at the front of the list. The back row comes first, because it is drawn first.
       }
-      goTo("dress");
+      for (const hat in hatButtons) hatButtons[hat].classList.remove("fresh");
+      joinWait = 0.9;
       showChoice();
+      goTo("dress");
+      lineUp();
+    }
+
+    // Where each of them stands, in screen pixels: two rows, like in a team photo. The first ones
+    // of CLIMBERS are in front. Then put the see-through buttons over them.
+    function lineUp() {
+      const box = stage.getBoundingClientRect();
+      const across = Math.ceil(CLIMBERS.length / 2);                      // how many there are in the front row
+      const size = Math.min(box.height / 2.95, box.width / across / 1.3);      // how many pixels one block is: as big as fits
+      const apart = Math.min(box.width / across, size * 1.55);
+      const floor = box.top + box.height / 2 + size * 1.055;              // the ground under the front row
+      for (const actor of actors) {
+        const number = CLIMBERS.indexOf(actor.kind);
+        const back = number >= across;
+        const row = back ? CLIMBERS.length - across : across;             // how many there are in his row
+        const spot = back ? number - across : number;                     // and which of them he is: 0, 1...
+        actor.block = size;
+        actor.standX = box.left + box.width / 2 + (spot - (row - 1) / 2) * (back ? Math.min(apart, size * 1.3) : apart);      // the back row stands closer together
+        actor.standY = back ? floor - size * 1.23 : floor;
+        const button = climberButtons[actor.kind];
+        const above = size * (back ? 1.3 : 1.03);                         // the button goes from this far above his feet...
+        button.style.left = actor.standX - box.left - size * 0.62 + "px";
+        button.style.top = actor.standY - box.top - above + "px";
+        button.style.width = size * 1.24 + "px";
+        button.style.height = above + size * (back ? 0.2 : 0.42) + "px";  // ...to this far below them
+      }
     }
 
     function chooseClimber(kind) {
+      const actor = actors.find((each) => each.kind === kind);
+      if (actor.dark) {                                                   // "hm?" Who is that? You will have to climb up to him first
+        actor.stretch = -0.22;
+        playTone(300, 480, 0.24, 0.17, 0, "triangle");
+        return;
+      }
       outfit.kind = kind;
       save(SAVE_CLIMBER, kind);
-      const actor = actors.find((each) => each.kind === kind);
+      for (const each of actors) each.fresh = false;
       actor.show = 1.3;
       actor.beatTime = 0.17;
       sayHello(actor);
@@ -7296,79 +7576,192 @@
       const actor = actors.find((each) => each.kind === outfit.kind);
       actor.scarf = color;
       actor.stretch = 0.2;
-      const box = climberButtons[actor.kind].getBoundingClientRect();     // sparkles where it stands, turned into a world position
-      const x = (box.left + box.width / 2 - originX) / unit;
-      const y = (originY - box.top - box.height * 0.45) / unit;
-      burst(x, y, 16, color === "rainbow" ? COLORS : [color, "#ffffff"], 6);
+      sparkle(actor.standX, actor.standY - actor.block * 0.5, 16, color === "rainbow" ? COLORS : [color, "#ffffff"]);
       playNoise(0.16, 0.08, 1200, 2600, 0);
       playNote(SCALE[SCARVES.indexOf(color) % SCALE.length], 0.03);       // every color has its own note
       showChoice();
     }
 
-    // Mark the color that the chosen climber is wearing.
+    function chooseHat(hat) {
+      const button = hatButtons[hat];
+      if (!gotHat(hat)) {                                                 // nobody has given you this one yet
+        button.classList.remove("shy");
+        void button.offsetWidth;                                          // (asking for its size makes the browser notice, so that the wobble can start again)
+        button.classList.add("shy");
+        playTone(300, 480, 0.24, 0.17, 0, "triangle");
+        return;
+      }
+      const hats = changeHats(outfit.hats[outfit.kind], hat);
+      const on = hats.includes(hat);
+      outfit.hats[outfit.kind] = hats;
+      save(SAVE_HATS + outfit.kind, hats.join(" "));                      // ["a", "b"].join(" ") is "a b", like Python's " ".join(["a", "b"])
+      const actor = actors.find((each) => each.kind === outfit.kind);
+      actor.hats = hats;
+      actor.stretch = on ? -0.2 : 0.2;                                    // plop! or pop!
+      sparkle(actor.standX, actor.standY - actor.block * 0.95, 16, on ? COLORS : ["#ffffff"]);
+      playTone(on ? 420 : 200, on ? 160 : 520, 0.14, 0.2, 0, "triangle");
+      if (on) playNote(SCALE[Object.keys(hatButtons).indexOf(hat) * 2 % SCALE.length], 0.08);
+      button.classList.remove("fresh");
+      showChoice();
+    }
+
+    // Sparkles at a spot on the screen. burst() wants a world position, so turn it into one.
+    function sparkle(x, y, howMany, colors) {
+      burst((x - originX) / unit, (originY - y) / unit, howMany, colors, 6);
+    }
+
+    // Mark what the chosen climber is wearing, and show which hats you have.
     function showChoice() {
-      const wearing = outfit.scarves[outfit.kind];
-      Array.from(scarvesBox.children).forEach((button, i) => button.classList.toggle("chosen", SCARVES[i] === wearing));
-      for (const kind in climberButtons) climberButtons[kind].setAttribute("aria-pressed", kind === outfit.kind);
+      const scarf = outfit.scarves[outfit.kind];
+      const hats = outfit.hats[outfit.kind];
+      Array.from(scarvesBox.children).forEach((button, i) => button.classList.toggle("chosen", SCARVES[i] === scarf));
+      for (const hat in hatButtons) {
+        hatButtons[hat].classList.toggle("dark", !gotHat(hat));
+        hatButtons[hat].classList.toggle("chosen", hats.includes(hat));
+        hatButtons[hat].setAttribute("aria-label", gotHat(hat) ? "Hat: " + hat : "A hat you haven't been given yet");
+      }
+      for (const kind in climberButtons) {
+        climberButtons[kind].setAttribute("aria-pressed", kind === outfit.kind);
+        climberButtons[kind].setAttribute("aria-label", joined(kind) ? APES[kind].name : "Somebody you haven't met yet");
+      }
+    }
+
+    // The friend from the top of this place joins in: the light goes on, and his hat is yours.
+    function welcome(name) {
+      const friend = friendOf(name);
+      met.push(name);
+      save(SAVE_MET, met.join(" "));
+      const actor = actors.find((each) => each.kind === friend.kind);
+      if (actor && actor.dark) {
+        actor.dark = false;
+        actor.fresh = true;
+        actor.show = 1.3;
+        sayHello(actor);
+        sparkle(actor.standX, actor.standY - actor.block * 0.6, 45, COLORS);
+      }
+      const button = hatButtons[friend.hat];
+      if (button) {
+        const box = button.getBoundingClientRect();
+        button.classList.add("fresh");                                    // it throbs until you tap it
+        sparkle(box.left + box.width / 2, box.top + box.height / 2, 24, COLORS);
+      }
+      playTune([659, 784, 1047, 1319], 0);
+      showChoice();
     }
 
     function moveActors(dt) {
+      lineUp();
+      joinWait -= dt;
+      if (joining.length > 0 && joinWait <= 0) {
+        welcome(joining.shift());                                         // shift takes the first one out of the list, like pop(0) in Python
+        joinWait = 1.1;
+      }
       for (const actor of actors) {
         const chosen = actor.kind === outfit.kind;
         actor.glow += ((chosen ? 1 : 0) - actor.glow) * ease(9, dt);
         actor.show = Math.max(0, actor.show - dt);
-        const t = 1.3 - actor.show;                                       // seconds since it was tapped
-        actor.mood = chosen ? "wave" : "sit";
+        actor.mood = chosen || actor.fresh ? "wave" : "sit";
+        actor.move = "ground";
+        actor.vy = 0;
         actor.turn = 0;
         actor.lift = 0;
-        if (actor.show > 0 && APES[actor.kind].big) {
-          actor.mood = "drum";
-        } else if (actor.show > 0) {                                      // the monkey does a somersault, and then throws up his arms
-          const jumping = t < 0.65;
-          actor.mood = jumping ? "" : "cheer";
-          actor.lift = jumping ? Math.sin(t / 0.65 * Math.PI) * 0.55 : 0;
-          actor.turn = jumping ? Math.PI * 2 * clamp((t - 0.08) / 0.48, 0, 1) : 0;
-          actor.move = jumping ? "leap" : "ground";
-          actor.vy = jumping ? 4 : 0;
-        } else {
-          actor.move = "ground";
-          actor.vy = 0;
-        }
+        if (actor.show > 0) (TRICKS[actor.kind] || TRICKS.gorilla)(actor, 1.3 - actor.show, dt);
         drum(actor, dt, 0.34);
         animate(actor, dt);
       }
     }
 
+    // How each of them shows off. `t` is how many seconds ago you tapped him. A trick lasts 1.3 seconds.
+    const TRICKS = {
+      monkey(actor, t) {                                                  // a somersault...
+        const jumping = t < 0.65;
+        actor.mood = jumping ? "" : "cheer";                              // ...and then he throws up his arms
+        actor.lift = jumping ? Math.sin(t / 0.65 * Math.PI) * 0.55 : 0;
+        actor.turn = jumping ? Math.PI * 2 * clamp((t - 0.08) / 0.48, 0, 1) : 0;
+        actor.move = jumping ? "leap" : "ground";
+        actor.vy = jumping ? 4 : 0;
+      },
+      gorilla(actor) {                                                    // drums on his chest
+        actor.mood = "drum";
+      },
+      orangutan(actor, t) {                                               // a cartwheel
+        const share = clamp((t - 0.15) / 0.7, 0, 1);
+        actor.mood = t < 0.9 ? "star" : "cheer";
+        actor.turn = Math.PI * 2 * share;
+        actor.lift = Math.sin(share * Math.PI) * 0.16;
+      },
+      snowGorilla(actor, t, dt) {                                         // shakes the snow out of his fur
+        actor.mood = t < 0.85 ? "shake" : "cheer";
+        if (t < 0.85 && Math.random() < dt * 40) {
+          const size = actor.block / unit;                                // how big he is, in blocks of the world behind him
+          const side = pick([-1, 1]);                                     // it flies off to the left or to the right
+          bits.push({
+            x: (actor.standX - originX) / unit + side * 0.25 * size, y: (originY - actor.standY) / unit + (0.3 + Math.random() * 0.6) * size,
+            vx: side * (0.8 + Math.random() * 2.2) * size, vy: (0.5 + Math.random() * 2) * size, pull: 7 * size, size: (0.018 + Math.random() * 0.03) * size,
+            color: pick(["#ffffff", "#dceaff"]), shape: null, round: true, life: 1, fade: 1.3,
+          });
+        }
+      },
+    };
+
     function drawDressUp() {
       ctx.fillStyle = "rgba(8, 32, 30, 0.55)";                            // turn the lights down
       ctx.fillRect(0, 0, width, height);
+      for (const actor of actors) drawSpotlight(actor);
       for (const actor of actors) {
-        const box = climberButtons[actor.kind].getBoundingClientRect();   // where its see-through button is
-        const full = Math.min(box.height / 1.95, box.width / 1.32);       // how many pixels tall it may be
-        const size = full * mix(0.72, 1, actor.glow);
-        const x = box.left + box.width / 2;
-        const y = box.top + box.height / 2 + full * 0.56;                 // the ground under its feet
-
-        if (actor.glow > 0.02) {                                          // a spotlight
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = actor.glow * 0.5;
-          const cone = ctx.createLinearGradient(0, box.top, 0, y);
-          cone.addColorStop(0, "rgba(255, 244, 200, 0.75)");
-          cone.addColorStop(1, "rgba(255, 244, 200, 0.15)");
-          ctx.fillStyle = cone;
-          ctx.beginPath();
-          ctx.moveTo(x - full * 0.16, box.top - full * 0.2);
-          ctx.lineTo(x + full * 0.16, box.top - full * 0.2);
-          ctx.lineTo(x + full * 0.62, y);
-          ctx.lineTo(x - full * 0.62, y);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = "source-over";
-        }
-        drawDrum(x, y, full, actor.glow);
-        drawApe(actor, x, y - actor.lift * size, size);
+        const size = actor.block * mix(0.74, 1, actor.glow);
+        drawDrum(actor.standX, actor.standY, actor.block, actor.glow);
+        drawApe(actor, actor.standX, actor.standY - actor.lift * size, size);
+        if (actor.dark) drawQuestion(actor.standX + size * 0.42, actor.standY - size * 1.02, actor.block * 0.4 * (1 - actor.stretch * 2.5), actor.x);
       }
       drawBits();                                                         // sparkles on top
+    }
+
+    // Light from above for the chosen one. The ones you haven't met yet have a glow behind them,
+    // or you wouldn't see their dark shapes.
+    function drawSpotlight(actor) {
+      const x = actor.standX;
+      const y = actor.standY;
+      const size = actor.block;
+      if (actor.dark) {
+        const glow = ctx.createRadialGradient(x, y - size * 0.45, 0, x, y - size * 0.45, size * 0.75);
+        glow.addColorStop(0, "rgba(150, 225, 225, 0.75)");
+        glow.addColorStop(1, "rgba(150, 225, 225, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - size, y - size * 1.3, size * 2, size * 1.7);
+      }
+      if (actor.glow < 0.02) return;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = actor.glow * 0.5;
+      const cone = ctx.createLinearGradient(0, 0, 0, y);
+      cone.addColorStop(0, "rgba(255, 244, 200, 0.75)");
+      cone.addColorStop(1, "rgba(255, 244, 200, 0.15)");
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(x - size * 0.16, 0);
+      ctx.lineTo(x + size * 0.16, 0);
+      ctx.lineTo(x + size * 0.62, y);
+      ctx.lineTo(x - size * 0.62, y);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    // The question mark next to somebody you haven't met yet. It bobs and nods.
+    function drawQuestion(x, y, size, seed) {
+      ctx.save();
+      ctx.translate(x, y + Math.sin(clock * 2.2 + seed) * size * 0.1);
+      ctx.rotate(Math.sin(clock * 1.5 + seed) * 0.14);
+      ctx.font = "900 " + size + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = size * 0.22;
+      ctx.strokeStyle = DARK;
+      ctx.strokeText("?", 0, 0);
+      ctx.fillStyle = "#ffe39a";
+      ctx.fillText("?", 0, 0);
+      ctx.restore();
     }
 
     // The big drum each of them stands on.
@@ -7407,11 +7800,17 @@
       oval(ctx, x, y, wide * 0.5, wide * 0.1, 0);
     }
 
-    // The arrow keys work here too: left and right pick the climber, up and down the scarf.
+    // The keyboard works here too: left and right pick the climber, up and down the scarf, and H the hat.
     function dressUpKey(code) {
       const step = code === "ArrowRight" || code === "ArrowDown" ? 1 : -1;
       if (code === "ArrowLeft" || code === "ArrowRight") {
-        chooseClimber(CLIMBERS[(CLIMBERS.indexOf(outfit.kind) + step + CLIMBERS.length) % CLIMBERS.length]);
+        const here = CLIMBERS.filter(joined);
+        chooseClimber(here[(here.indexOf(outfit.kind) + step + here.length) % here.length]);
+      } else if (code === "KeyH") {
+        const mine = Object.keys(hatButtons).filter(gotHat);
+        const wearing = mine.findIndex((hat) => outfit.hats[outfit.kind].includes(hat));      // -1 = none
+        if (wearing >= 0) chooseHat(mine[wearing]);                       // off with the old one...
+        if (wearing + 1 < mine.length) chooseHat(mine[wearing + 1]);      // ...and on with the next. After the last one comes no hat at all.
       } else {
         chooseScarf(SCARVES[(SCARVES.indexOf(outfit.scarves[outfit.kind]) + step + SCARVES.length) % SCARVES.length]);
       }
@@ -7426,14 +7825,16 @@
     for (const name in PLACES) {
       const button = document.createElement("button");
       const page = document.createElement("canvas");
+      const face = hiddenCanvas(200, 200);
       const note = document.createElement("div");
       button.className = "photo";
+      face.className = "face";
       button.setAttribute("aria-label", PLACES[name].title);
       note.className = "note";
-      button.append(page, note);
+      button.append(page, face, note);
       button.addEventListener("click", () => visit(name));
       photosBox.append(button);
-      photos.push({ name: name, button: button, page: page, note: note, shows: "" });
+      photos.push({ name: name, button: button, page: page, face: face, note: note, shows: "" });
     }
 
     photosBox.style.setProperty("--many", Math.max(4, photos.length));    // the more places there are, the smaller the photos
@@ -7444,8 +7845,31 @@
       for (const photo of photos) {
         photo.button.classList.remove("going");
         photo.note.innerHTML = noteFor(photo.name);
+        drawFace(photo);
       }
       markPhoto();
+    }
+
+    // The round sticker on each photo: the friend who waits at the top of that place. Until he
+    // has joined you he is a dark shape, the same one that you saw on the dress-up screen.
+    function drawFace(photo) {
+      const looks = friendOf(photo.name);
+      photo.face.hidden = !APES[looks.kind];
+      if (photo.face.hidden) return;                                      // nobody waits there
+      const friend = newFriend(looks, 1, 0);
+      const now = clock;
+      clock = 0.52;                                                       // stop the clock at a moment when his eyes are open and his hand is close
+      friend.dark = !met.includes(photo.name);
+      friend.mood = friend.dark ? "sit" : "wave";
+      friend.pose = poseNow(friend);
+      photo.face.classList.toggle("dark", friend.dark);
+      ctx = photo.face.getContext("2d");
+      ctx.clearRect(0, 0, 200, 200);
+      const middle = friend.pose.headY + (HATS[looks.hat] ? HATS[looks.hat].middle * 0.35 : 0);      // the middle of his head, or a bit higher if he wears a hat
+      const x = friend.dark ? 100 - friend.pose.headX * 225 : 82;         // (a bit to the left, to make room for the hand)
+      drawApe(friend, x, 102 + middle * 225, 225);                        // his feet are below the edge of the sticker, so only his head and his hand show
+      ctx = screenPen;
+      clock = now;
     }
 
     // Under each photo. Easy mode: a golden banana for every time you got to the top (five fit). Hard mode: your best time.
@@ -7459,9 +7883,9 @@
       for (const photo of photos) photo.button.classList.toggle("chosen", photo.name === place);
     }
 
-    // What a photo should show right now: the climber, his scarf, and the size of the photo on the screen.
+    // What a photo should show right now: the climber, what he wears, and the size of the photo on the screen.
     function wantedPhoto(photo) {
-      return outfit.kind + outfit.scarves[outfit.kind] + photo.page.clientWidth + "x" + photo.page.clientHeight;
+      return outfit.kind + outfit.scarves[outfit.kind] + outfit.hats[outfit.kind] + photo.page.clientWidth + "x" + photo.page.clientHeight;
     }
 
     // Take one photo that is missing or out of date. Only one at a time, so that the screen never freezes.
@@ -7638,7 +8062,7 @@
     }
 
     function showStartScreen() {
-      if (state === "map") newRun(mode);                                  // the photos have taken us all over the place
+      if (state === "map" || state === "dress") newRun(mode);             // the photos have taken us all over the place, and he may have new clothes on
       goTo("start");
       restartButton.hidden = !climbing();                                 // only useful in the middle of a climb
 
