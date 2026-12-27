@@ -11,27 +11,36 @@
   too, once you have met them.
   Everything you see is drawn by code: there are no picture files.
 
-  There are two ways to play the same levels:
+  There are three ways to play the same levels:
     EASY (big green button). For small kids. The climber runs by himself and
          waits at every edge. One tap anywhere does the next move, and he
          always lands it. Thorns are flowers and the little animals are
          friends. Nobody can lose and there is no timer.
+    MIDDLE (blue button). For kids who want to steer. The same as hard, but
+         nothing hurts and there is no clock. A bubble carries him back after a
+         fall. After three falls in the same spot, or 20 seconds of trying, it
+         takes him on to the next floor.
     HARD (orange button). For grown-ups. You steer and you jump. There are
          three hearts, prickly things, grumpy animals, long drops and a clock.
 
   Controls:
     EASY   Touch / mouse: tap anywhere. Tap the animals and the treasure chests too!
            Keyboard:      Space, Enter or Up.
-    HARD   Touch / mouse: arrows bottom left, jump bottom right (anywhere on
+    MIDDLE, HARD
+           Touch / mouse: arrows bottom left, jump bottom right (anywhere on
                           the right half of the screen counts as jump).
            Keyboard:      Left and Right (or A and D) run. Space, Up or W jumps.
            Hold jump for longer to go higher. In the air, push against a wall
            to cling to it, then jump to bounce off. Touch a vine in the air to
            grab it, push left and right to swing, jump to let go. Mushrooms
            and parasols bounce you up. Ice is slippery.
+           Jump out of a barrel when its star lights up. On the seal, jump
+           makes it leap. Bump your head under the stone face in the temple...
            The bananas show you the way: they hang along the path of a good
            jump. Time it well and you can get them all without turning back.
-    BOTH   Small pause button (top right) or Escape = back to the start screen.
+    TWO CLIMBERS   (easy and middle) The button with two heads on the dress-up
+           screen. The second one follows the first. Tap him for a trick.
+    ALL    Small pause button (top right) or Escape = back to the start screen.
            There, the button you were using carries on where you left off, the
            round arrow starts a new climb, and the house goes back to all games.
            The arrow keys and Space also work on the dress-up screen and the map.
@@ -46,7 +55,11 @@
     HARD MODE          running, jumping, walls, vines, getting hurt
     EASY MODE          the climber who plays by himself
     THE FRIEND, THE GIFT    who waits at the top, and the hat he throws you
+    TWO CLIMBERS       the second one, who follows the first
+    MEDALS             for every banana, and for no heart lost
+    BARRELS, THE SEAL, THE SECRET    the big moments on the way
     SURPRISES          the things you can tap on the way
+    MUSIC              the tune of every place, written in letters
     THE GAME LOOP      update, then draw, again and again
     DRAWING            the biggest part. You can change the game without reading it.
                        WHAT EACH PLACE LOOKS LIKE is the table that ties it together,
@@ -196,21 +209,30 @@
       text-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
     }
     #choices { display: flex; align-items: center; justify-content: center; }
-    .choice { display: flex; flex-direction: column; align-items: center; margin: 0 4vmin; }
+    .choice { display: flex; flex-direction: column; align-items: center; margin: 0 2vmin; }
+    @media (orientation: landscape) { .choice { margin: 0 2.6vmin; } #choices { margin-left: 9vmin; } }      /* a bit to the right, so that you can see who is waving */
     .label { margin-top: 2.5vmin; font-size: clamp(1rem, 3.8vmin, 1.5rem); font-weight: 700; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+
+    #best { white-space: normal; max-width: 30vmin; }          /* (there may not be room for both on one line) */
 
     .play { padding: 0; border: none; border-radius: 50%; cursor: pointer; }
     .play svg { width: 100%; height: 100%; fill: white; }
     #easyButton {
-      width: min(42vmin, 230px);
-      height: min(42vmin, 230px);
+      width: min(35vmin, 230px);
+      height: min(35vmin, 230px);
       background: #34c759;
       box-shadow: 0 10px 0 #1f9a40;
       animation: pulse 0.9s ease-in-out infinite alternate;   /* gently grows and shrinks: "tap me!" */
     }
+    #middleButton {
+      width: min(25vmin, 160px);
+      height: min(25vmin, 160px);
+      background: #2f9bf0;
+      box-shadow: 0 7px 0 #1a6db3;
+    }
     #hardButton {
-      width: min(25vmin, 140px);
-      height: min(25vmin, 140px);
+      width: min(21vmin, 130px);
+      height: min(21vmin, 130px);
       background: #ff8a1f;
       box-shadow: 0 7px 0 #c25c05;
     }
@@ -236,6 +258,9 @@
       cursor: pointer;
     }
     #homeButton    { left: max(16px, env(safe-area-inset-left)); }
+    #soundButton { top: max(12px, env(safe-area-inset-top)); bottom: auto; right: max(14px, env(safe-area-inset-right)); }
+    #soundButton svg { width: 66%; height: 66%; fill: none; stroke: #2b2d42; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+    #soundButton .body { fill: #2b2d42; }
     #restartButton { right: max(16px, env(safe-area-inset-right)); }
     #restartButton svg { width: 70%; height: 70%; fill: none; stroke: #2b2d42; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -294,6 +319,13 @@
       background: #34c759;
       box-shadow: 0 8px 0 #1f9a40;
       animation: pulse 0.9s ease-in-out infinite alternate;
+    }
+    #pairButton { top: max(12px, env(safe-area-inset-top)); bottom: auto; right: max(14px, env(safe-area-inset-right)); }
+    #pairButton svg { width: 78%; height: 78%; }
+    #pairButton.chosen { background: #ffd23f; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.75); }
+    #pairButton:not(.chosen) .second { opacity: 0.3; }
+    @media (orientation: landscape) {                 /* the wardrobe is on the right there, so it goes below the back button */
+      #pairButton { right: auto; left: max(14px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 78px); }
     }
     .back { top: max(12px, env(safe-area-inset-top)); bottom: auto; left: max(14px, env(safe-area-inset-left)); }
     .back svg { width: 62%; height: 62%; fill: none; stroke: #2b2d42; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
@@ -393,6 +425,12 @@
         <div class="label" id="stars" hidden></div>
       </div>
       <div class="choice">
+        <button class="play" id="middleButton" aria-label="Play middle mode">
+          <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
+        </button>
+        <div class="label">🎈 middle</div>
+      </div>
+      <div class="choice">
         <button class="play" id="hardButton" aria-label="Play hard mode">
           <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
         </button>
@@ -401,6 +439,7 @@
       </div>
     </div>
     <a class="corner" id="homeButton" href="../index.html" aria-label="Back to all games">🏠</a>
+    <button class="corner" id="soundButton" aria-label="Sound"></button>
     <button class="corner" id="restartButton" aria-label="Start again from the bottom" hidden>
       <svg viewBox="0 0 100 100"><path d="M76 34 A32 32 0 1 0 82 56"/><path d="M80 14 L78 36 L56 34"/></svg>
     </button>
@@ -416,6 +455,9 @@
         <svg viewBox="0 0 100 100"><polygon points="38,26 76,50 38,74"/></svg>
       </button>
     </div>
+    <button class="corner" id="pairButton" aria-label="Climb with two">
+      <svg viewBox="0 0 100 100"><g class="second" fill="#5d6680"><circle cx="70" cy="42" r="19"/><circle cx="51" cy="42" r="7"/><circle cx="89" cy="42" r="7"/><path d="M44 88 a26 24 0 0 1 52 0 z"/></g><g fill="#9c6541"><circle cx="33" cy="46" r="20"/><circle cx="12" cy="46" r="8"/><circle cx="54" cy="46" r="8"/><path d="M5 92 a28 24 0 0 1 56 0 z"/></g><ellipse cx="33" cy="51" rx="13" ry="11" fill="#f9d6ac"/><circle cx="28" cy="47" r="2.6" fill="#2b1b1b"/><circle cx="38" cy="47" r="2.6" fill="#2b1b1b"/></svg>
+    </button>
     <button class="corner back" id="dressBack" aria-label="Back">
       <svg viewBox="0 0 100 100"><path d="M60 22 L30 50 L60 78"/></svg>
     </button>
@@ -442,6 +484,7 @@
     const WALKER_SPEED = 1.4;     // how fast the little animals walk
     const SPRING_HEIGHT = 6;      // how many blocks high a mushroom or a parasol bounces him
     const HINT_AFTER = 4;         // easy mode: seconds without a tap before a hand shows what to do
+    const HELP_AFTER = 20;        // middle mode: seconds of trying without getting further before the bubble helps
     const PARTY_SECONDS = 6;      // how long the party at the top lasts
     const SCARVES = ["#ff4b4b", "#ff9226", "#ffd23f", "#3ecf5a", "#3fa7f5", "#a45cff", "#ff6fb5", "rainbow"];   // the scarf colors to choose from
     const COLORS = ["#ff5d5d", "#ff9f1c", "#ffd23f", "#4cd964", "#3fa7f5", "#b36bff", "#ff6fb5"];   // confetti
@@ -498,18 +541,23 @@
     //   f   the big friend who waits at the top. Keep him within 5 letters of the golden banana,
     //       or he won't fit on a phone that is held upright.
     //   *   the photo on the map is taken here
+    //   0   a barrel to be shot out of. In the easy route, its letter goes right below it.
     //   1 2 3...  scenery: trees and so on. What they are depends on the place (see LOOKS).
     //   SURPRISES. Tap one and see:       x   a treasure chest
     //       p   a parrot on a swing       n   a bat asleep on the ceiling       m   a big stone face
     //       y   a seagull                 k   a clam                            d   a dolphin (in water)
     //       h   an owl                    q   a squirrel                        r   a frog
-    //       j   a snowman                 i   musical icicles                   z   a seal, fast asleep
+    //       j   a snowman                 i   musical icicles                   
+    //   z   a seal, fast asleep. He rides on its back from here to the next letter of the easy route.
     //   <   the way in to the room        >   the way out of it. The game lines up every way in with
     //                                         the last way out, so a room can be as tall as it likes.
     //   A B C...  the EASY route. In easy mode he goes from letter to letter, in order (every
     //       room starts again at A). Where he can run to the next letter, he just runs. Where he
     //       can't, he waits for a tap and then leaps. A letter on a wall or at the end of a vine
     //       is a place to hang on. One on top of something bouncy bounces him straight on.
+    //
+    // A place can also have a secret: a room that he only gets into through the mouth of the stone face (m).
+    // There, g is the way out.
     //
     // look: what the room is built of (see BUILT_OF). inside: true gives it a back wall.
     // dark: 0 is daylight and 1 is pitch black. planks: how they are held up (see paintPlank).
@@ -520,6 +568,21 @@
       temple: {
         title: "Jungle temple",
         friend: { kind: "gorilla", hat: "flowers", silver: true },        // who waits at the top: a name from APES, and what he wears: a name from HATS
+        secret: [
+          { // Behind the stone face: all the bananas the temple has been saving up.
+            look: "gold", inside: true, dark: 0.3, picture: `
+              ######################
+              ######################
+              ##.......oo.........##
+              ##..t...oooo..t..o..##
+              ##......oooo......g.##
+              ##.oooo..oo.B.oo.C..##
+              ##.oooo....===..===.##
+              <.soooooA...........##
+              ######################
+              ######################
+            ` },
+        ],
         rooms: [
           { // The jungle floor: a gap, a hanging plank and a first vine.
             look: "earth", inside: false, dark: 0, picture: `
@@ -563,7 +626,7 @@
               ########..D#########
               ###m####.o.#########
               ########C..#########
-              ......n....#########
+              ...+..n....#########
               ..........B#########
               ....t......#########
               <.*......A.#########
@@ -704,22 +767,27 @@
               ########^^^##########################
               #####################################
             ` },
-          { // The rigging: ropes to swing on, over the open sea.
+          { // Barrels on balloons, over the open sea. Climb in, and BOOM!
             look: "wood", inside: false, dark: 0, planks: "post", picture: `
-              ........############......############......
-              .........v.....v...........v.....v..........
-              .........|.....|....+......|.....|....+.....
-              .........|.....|..+........|.....|..+.......
-              .........|.....|.........++|.....|..........
-              .........|..o..|..-.....+-.|..o..|..-.......
-              ......o..B..4..C........---F..4..G..........
-              ...................D.y.E............H......>
-              <....A.............#####............########
-              ######.............#####............########
-              ######.............#####............########
-              ######.............#####............########
-              ######~~~~~~~d~~~~~#####~~~~~~~~~~~~########
-              ######~~~~~~~~~~~~~#####~~~~~~~~~~~~########
+              .......................................................................
+              .......................................................................
+              .......................................................o...............
+              ...........................................oo......o.o....o............
+              .........................................o....o.............o..........
+              ..............oo.......oo..............................................
+              .............o...o...o...o.............o........0.............o........
+              ...........o....................................G......................
+              ...................0.......o...................................o.......
+              ...................C...............o...................................
+              .......o.............................0...........................H....>
+              .........0...........................F........................#########
+              .........B..................yD.c.E............................#########
+              <....A....................########............................#########
+              ######....................########............................#########
+              ######....................########............................#########
+              ######....................########............................#########
+              ######~~~~~~~~~d~~~~~~~~~~########~~~~~~~~~~d~~~~~~~~~~d~~~~~~#########
+              ######~~~~~~~~~~~~~~~~~~~~########~~~~~~~~~~~~~~~~~~~~~~~~~~~~#########
             ` },
           { // The lighthouse: round and round, up to the top.
             look: "tower", inside: true, dark: 0.5, planks: "shelf", picture: `
@@ -881,20 +949,20 @@
               ###########~~~~#############################
               ###########~~~~#############################
             ` },
-          { // The ice cave. The floor is slippery! Icicles that play a tune, and a seal, fast asleep.
+          { // The ice cave. The floor is slippery! Icicles that play a tune, and a seal who gives you a ride.
             look: "ice", inside: true, dark: 0.4, planks: "ice", picture: `
-              ########################################
-              ########################################
-              ##..........i..............i............
-              ##......................................
-              ........t.........t............t........
-              .......++............++...++............
-              ......+..+..........+..+.+..+...........
-              .......---...........---................
-              <....A....B...z.o..C....D.-.b..o.o.c...>
-              ######^^^^##########~~~~################
-              ####################~~~~################
-              ####################~~~~################
+              ######################################################################
+              ######################################################################
+              ............i...............i.................i.......................
+              ......................................................................
+              ........t.............t.............t.............t...........t.......
+              ..................................+...................+...............
+              .......++.......................+...+...............+...+.............
+              ......+--+............................................................
+              <....A....B..C.z...o.o.o.o...-b..^^^...o.o.o.o.o...-.^^^.-.-...D.c.o.>
+              ######^^^^########~~~~~~~~~~##########~~~~~~~~~~~~####################
+              ##################~~~~~~~~~~##########~~~~~~~~~~~~####################
+              ##################~~~~~~~~~~##########~~~~~~~~~~~~####################
             ` },
           { // A crack in the ice: up from wall to wall.
             look: "ice", inside: true, dark: 0.4, planks: "ice", picture: `
@@ -991,11 +1059,14 @@
     const SAVE_BEST_BANANAS = "games.temple-climb.bestBananas";     // hard mode
     const SAVE_STARS = "games.temple-climb.stars";                  // easy mode: one star for every golden banana
     const SAVE_PLACE = "games.temple-climb.place";                  // where you climbed last: a name from PLACES
-    const SAVE_LAST_MODE = "games.temple-climb.lastMode";           // "easy" or "hard", so Space can start the one you like
+    const SAVE_LAST_MODE = "games.temple-climb.lastMode";           // "easy", "middle" or "hard", so Space can start the one you like
     const SAVE_CLIMBER = "games.temple-climb.climber";              // who climbed last: a name from APES
+    const SAVE_SECOND = "games.temple-climb.second";                // who comes along: a name from APES, or nothing
     const SAVE_SCARF = "games.temple-climb.scarf.";                 // + a name from APES: the scarf each one wore last
     const SAVE_HATS = "games.temple-climb.hats.";                   // + a name from APES: his hats, with a space between them
     const SAVE_MET = "games.temple-climb.met";                      // the places whose friend has joined you, with a space between them
+    const SAVE_MEDALS = "games.temple-climb.medals";                // the medals you have won: "bananas", "hearts" or both, with a space between them
+    const SAVE_SOUND = "games.temple-climb.sound";                  // "all", "effects" (no music) or "off"
 
     // ====================================================================
     // PAGE ELEMENTS. Grab the HTML pieces we need to talk to.
@@ -1011,12 +1082,15 @@
     const hatsBox = document.getElementById("hats");
     const goButton = document.getElementById("goButton");
     const dressBack = document.getElementById("dressBack");
+    const pairButton = document.getElementById("pairButton");
     const mapScreen = document.getElementById("mapScreen");
     const photosBox = document.getElementById("photos");
     const mapBack = document.getElementById("mapBack");
     const easyButton = document.getElementById("easyButton");
+    const middleButton = document.getElementById("middleButton");
     const hardButton = document.getElementById("hardButton");
     const restartButton = document.getElementById("restartButton");
+    const soundButton = document.getElementById("soundButton");
     const pauseButton = document.getElementById("pauseButton");
     const countLabel = document.getElementById("count");
     const heartsLabel = document.getElementById("hearts");
@@ -1034,12 +1108,14 @@
     // ====================================================================
     let state = "start";         // which screen: "start" = the title, "dress" = who's climbing?, "map" = where to?, "playing" = the game itself
     let place = "temple";        // where he is climbing: a name from PLACES
-    let mode = "easy";           // "easy" or "hard"
+    let mode = "easy";           // "easy" (he plays by himself), "middle" (you steer, but can't lose) or "hard"
     let run = null;              // this climb (an object, like a Python dict): its time, bananas and hearts. newRun() makes it.
     let level = null;            // the place he is in: its walls, vines, bananas... buildLevel() makes it from PLACES.
     let hero = null;             // the climber. newHero() makes him.
+    let partner = null;          // the second climber, who follows the first one. See TWO CLIMBERS.
     const outfit = {             // who is climbing, and what each of them wears
       kind: "monkey",
+      second: "",                // who comes along (not in hard mode). "" = nobody
       scarves: { monkey: "#ff6fb5", gorilla: "#3fa7f5", orangutan: "#3ecf5a", snowGorilla: "#ff4b4b" },
       hats: { monkey: [], gorilla: [], orangutan: ["leaves"], snowGorilla: ["woolly"] },       // names from HATS
     };
@@ -1067,6 +1143,11 @@
     let originY = 0;
     let audio = null;            // the sound system; created on the first tap
     let hiss = null;             // one second of random noise, for whooshes and thuds
+    let sound = "all";           // what you hear: "all", "effects" (no music) or "off"
+    let song = null;             // the music that is playing: its place, the next step and when that is due
+    let musicVolume = null;      // the volume knob of the music, and in front of it a filter that makes it sound far away indoors
+    let musicFilter = null;
+    let musicMix = "";           // what those two are set to now
     let noteTime = 0;            // when the last banana was picked up, so quick ones climb the scale
     let noteStep = 0;
     let lastTime = 0;            // when the previous frame was drawn
@@ -1212,8 +1293,10 @@
     // things. The walls are kept as columns: level.columns[12] is the 13th
     // column of the whole place, and its `cells` go from the bottom up.
     // ====================================================================
-    function buildLevel() {
+    function buildLevel(plans) {
+      const hidden = Boolean(plans);                              // a secret room? Then we are given its picture
       level = {
+        hidden: hidden, barrels: [], seal: null,
         columns: [], rooms: [], route: [],                        // the walls, column by column and room by room, and the easy route
         bananas: [], walkers: [], vines: [], bouncers: [], pools: [], surprises: [],
         torches: [], bowls: [], windows: [], faces: [], scenery: [],
@@ -1221,7 +1304,7 @@
       };
       let wayInY = 0;                                             // how high the way in to the next room must be
 
-      for (const plan of PLACES[place].rooms) {
+      for (const plan of plans || PLACES[place].rooms) {
         const rows = plan.picture.trim().split("\n").map((row) => row.trim());   // like Python's split and strip
         const lastRow = rows.length - 1;
         const wayIn = rows.findIndex((row) => row[0] === "<");
@@ -1246,7 +1329,7 @@
 
             if (letter === "s") level.start = { x: x, y: y };
             if (letter === "g") level.goal = { x: x, y: y + 0.5 };
-            if (letter === "o" || letter === (mode === "hard" ? "+" : "-")) level.bananas.push({ x: x, y: y + 0.5, taken: false });
+            if (letter === "o" || letter === (mode === "easy" ? "-" : "+")) level.bananas.push({ x: x, y: y + 0.5, taken: false });
             if (letter === "b") level.walkers.push({ x: x, y: y, from: x, to: x, facing: -1, flat: 0, gone: false, greeted: false });
             if (letter === "t") level.torches.push({ x: x, y: y + 0.5 });
             if (letter === "c") level.bowls.push({ x: x, y: y, lit: false, flare: 0 });
@@ -1254,6 +1337,8 @@
             if (letter === "m") level.faces.push({ x: x, y: y + 0.5 });
             if (letter === "f") level.friend = newFriend(friendOf(place), x, y);
             if (letter === "*") level.photo = { x: x, y: y };
+            if (letter === "0") level.barrels.push(newBarrel(x, y + 0.5));
+            if (letter === "z") level.seal = newSeal(x, y);
             if (letter === "u") addWide(level.bouncers, left + c, { y: y + 1, dip: 0, speed: 0 });       // dip = how far it is pressed down
             if (wet(letter) && !wet((rows[r - 1] || "")[c])) addWide(level.pools, left + c, { y: y + 0.7 });
             if (/[1-9]/.test(letter)) level.scenery.push({ number: letter, x: x, y: y });
@@ -1274,7 +1359,7 @@
         if (wayOut >= 0) wayInY = bottom + lastRow - wayOut;
       }
 
-      checkLevel();
+      if (!hidden) checkLevel();
 
       // Parasols and mushrooms stand on the floor below them.
       for (const each of level.bouncers) {
@@ -1284,7 +1369,7 @@
 
       // The little animals walk back and forth as far as their floor goes.
       // In hard mode they stay within three blocks of their letter, so you can learn where to meet them.
-      const roam = mode === "hard" ? 3 : Infinity;
+      const roam = mode === "easy" ? Infinity : 3;
       for (const walker of level.walkers) {
         while (walker.x - walker.from < roam && isFloor(Math.floor(walker.from - 1), walker.y - 1)) walker.from -= 1;
         while (walker.to - walker.x < roam && isFloor(Math.floor(walker.to + 1), walker.y - 1)) walker.to += 1;
@@ -1327,6 +1412,9 @@
           if (row.length !== rows[0].length) say("row " + (r + 1) + " has " + row.length + " letters, but row 1 has " + rows[0].length + ".");
         });
         if (!rows.some((row) => row[0] === "<")) say("no way in. Put a < at the left end of a row.");
+        rows.forEach((row, r) => Array.from(row).forEach((letter, c) => {
+          if (letter === "0" && !/[A-Z]/.test((rows[r + 1] || "")[c] || "")) say("the barrel (0) in row " + (r + 1) + " has no letter of the easy route right below it, so nobody can tell where it should shoot him.");
+        }));
         if (number < rooms.length - 1 && !rows.some((row) => row[row.length - 1] === ">")) say("no way out. Put a > at the right end of a row.");
       });
       if (!level.start) {
@@ -1338,6 +1426,7 @@
         const last = level.rooms[level.rooms.length - 1];
         level.goal = { x: last.right - 2.5, y: (last.bottom + last.top) / 2 };
       }
+      if (level.seal && !level.route.some((spot) => spot.x > level.seal.x)) console.warn("PLACES, " + place + ": the seal (z) has nowhere to go. Put a letter of the easy route behind it.");
       const looks = friendOf(place);
       if (level.friend && !APES[looks.kind]) {
         console.warn("PLACES, " + place + ": the friend is called \"" + looks.kind + "\", but there is nobody of that name in APES. A gorilla has taken his place.");
@@ -1367,7 +1456,7 @@
       if (!column) return "#";                                    // past either end of the level: a wall
       const i = row - column.room.bottom;
       if (i < 0) return column.cells[0] === "#" ? "#" : ".";
-      return i < column.cells.length ? column.cells[i] : ".";
+      return i < column.cells.length ? column.cells[i] : level.hidden ? "#" : ".";             // (above a secret room there is no sky, only more wall)
     }
 
     function solid(col, row) {
@@ -1391,7 +1480,12 @@
       for (const spot of level.route) {
         const col = Math.floor(spot.x);
         const vine = level.vines.find((each) => each.x === spot.x && spot.y < each.top && spot.y + 1 > each.top - each.length);
-        if (vine) {
+        const barrel = level.barrels.find((each) => each.x === spot.x && each.y === spot.y + 1.5);
+        if (barrel) {
+          spot.kind = "barrel";
+          spot.barrel = barrel;
+          spot.y = barrel.y - 0.5;                                // his feet, when the middle of him is in the middle of the barrel
+        } else if (vine) {
           spot.kind = "vine";
           spot.vine = vine;
           spot.y = vine.top - vine.length - HANG;                 // from here on, a spot is where his FEET go
@@ -1410,7 +1504,11 @@
         const next = level.route[i + 1];
         level.route[i].runs = canRun(level.route[i], next);
         const far = Math.hypot(next.x - level.route[i].x, next.y - level.route[i].y);
-        if (!level.route[i].runs && far > 14) {
+        const here = level.route[i];
+        if (here.kind === "barrel") here.barrel.aim = aimAt(here, next);
+        here.rides = Boolean(level.seal) && here.kind === "floor" && here.x < level.seal.x && next.x > level.seal.x;      // from here the seal takes him
+        if (here.rides) level.seal.exit = next;
+        if (!here.runs && !here.rides && here.kind !== "barrel" && far > 14) {
           console.warn("PLACES, " + place + ", easy route: from " + (level.route[i].letter || "the start") + " to " + (next.letter || "the golden banana") + " is a leap of " + Math.round(far) + " blocks. Is a letter missing?");
         }
       }
@@ -1437,8 +1535,18 @@
       mode = newMode;
       forgetScenery();
       buildLevel();                                               // everything back in its place
-      run = { time: 0, bananas: 0, hearts: HEARTS, finished: false, bowl: level.start, gift: null };
+      run = {
+        time: 0, bananas: 0, hearts: HEARTS, finished: false, bowl: level.start, gift: null,
+        secret: null,            // what he has found behind the stone face
+        temple: null,            // while he is in there: everything outside
+        trip: null,              // on his way in or out
+        lost: 0,                 // hard mode: how many hearts he has lost
+        reached: 0, trying: 0,   // middle mode: the last letter of the easy route he got to, and how many seconds he has been trying since
+        falls: 0, fellAt: -1,    // middle mode: how often he has fallen in the same spot. See helpAcross().
+        medals: [],              // what he has won, once he is at the top
+      };
       hero = newHero(level.start.x, level.start.y);
+      partner = outfit.second && mode !== "hard" ? newPartner(hero.x - APART, hero.y) : null;
       bits = [];
       partyTime = 0;
       idleTime = HINT_AFTER;                                      // show the pointing hand at the first edge straight away
@@ -1459,11 +1567,12 @@
         x: x, y: y,              // the spot between his feet
         vx: 0, vy: 0,            // v = velocity: how fast he moves right and up, in blocks per second
         facing: 1,               // 1 = looking right, -1 = looking left
-        move: "ground",          // what he is doing: "ground", "air", "wall", "vine", "leap", "bubble" or "cheer"
+        move: "ground",          // what he is doing: "ground", "air", "wall", "vine", "leap", "bubble", "barrel" (inside one), "shot" (out of one), "ride" (on the seal) or "cheer"
         mood: "",                // what he does while he stands: "" = nothing, "wave", "ready", "drum", "cheer" or "sit"
         beats: 0,                // drumming: how many times he has hit his chest...
         beatTime: 0,             // ...and seconds since the last one
         vine: null,              // the vine he is holding
+        barrel: null,            // the barrel he is sitting in
         stretch: 0,              // above 0 = stretched tall, below 0 = squashed flat
         turn: 0,                 // how far through a somersault he is, in radians
         stride: 0,               // where his legs are in their running circle
@@ -1497,6 +1606,9 @@
         leap: null,              // easy mode: the leap he is in the middle of
         lookingAt: null,         // easy mode: the treasure chest he has stopped to look at
         ride: null,              // hard mode: the bubble ride he is in the middle of
+        lastBarrel: null,        // the barrel he was shot out of last...
+        shotTime: 0,             // ...and seconds until he has lost his speed, and you can steer again
+        bumped: false,           // he has just bumped his head
       });
     }
 
@@ -1528,6 +1640,7 @@
         }
       }
 
+      hero.bumped = false;
       const before = hero.y;
       hero.y += dy;
       const first = Math.floor(hero.x - HALF + 0.02);             // he can be over two columns at once
@@ -1547,6 +1660,7 @@
           if (solid(col, row)) {                                  // bumped his head
             hero.y = row - TALL;
             hero.vy = Math.min(hero.vy, 0);
+            hero.bumped = true;
           }
         }
       }
@@ -1617,6 +1731,19 @@
       hero.safeTime = Math.max(0, hero.safeTime - dt);
       hero.vineRest = Math.max(0, hero.vineRest - dt);
 
+      if (hero.move === "leap") {                                 // onto the seal, or into the stone face: that goes by itself
+        moveLeap(dt);
+        return;
+      }
+      if (hero.move === "barrel") {
+        sitInBarrel(dt);
+        if (hero.jumpAsked > 0 && hero.barrel.time > 0.1) shootOut();
+        return;
+      }
+      if (hero.move === "shot") {
+        flyShot(dt);
+        return;
+      }
       if (hero.move === "vine") {
         swing(dt, push);
         if (push !== 0) hero.facing = push;
@@ -1635,7 +1762,7 @@
       // JUMPING. Two small kindnesses make jumps feel fair. A press just
       // before he lands still counts (jumpAsked), and so does a press just
       // after he has run off an edge (groundTime) or left a wall (wallTime).
-      hero.groundTime = hero.onGround ? 0.1 : Math.max(0, hero.groundTime - dt);
+      hero.groundTime = hero.onGround ? (mode === "middle" ? 0.18 : 0.1) : Math.max(0, hero.groundTime - dt);
       hero.wallTime = Math.max(0, hero.wallTime - dt);
       if (hero.wall !== 0) {
         hero.wallTime = 0.12;
@@ -1661,6 +1788,12 @@
 
       if (hero.onGround) rememberSafeSpot();
       if (hero.move === "air") grabVine();
+      if (hero.move === "air") reachBarrel();
+      if (hero.move !== "vine" && hero.move !== "barrel") checkFall();
+    }
+
+    // Has he fallen into the water, or out of the bottom of the picture?
+    function checkFall() {
       const pool = poolAt(hero.x, hero.y + 0.4);
       if (pool) splash(hero.x, pool.y, 1);
       if (pool || hero.y < roomAt(hero.x).bottom - 3) hurt("fall");
@@ -1680,7 +1813,7 @@
     // in a row is much weaker, so he needs two walls to climb.
     function jumpOffWall() {
       const side = hero.wallSide;
-      hero.vy = side === hero.lastWallJump ? 10.5 : 16.5;
+      hero.vy = side === hero.lastWallJump && mode === "hard" ? 10.5 : 16.5;      // (in middle mode one wall is enough)
       hero.vx = -side * 8;
       hero.facing = -side;
       hero.lastWallJump = side;
@@ -1712,7 +1845,7 @@
         const handY = vine.top - (hero.y + 0.85);
         const down = handX * Math.sin(vine.angle) + handY * Math.cos(vine.angle);     // how far along the vine they are...
         const off = handX * Math.cos(vine.angle) - handY * Math.sin(vine.angle);      // ...and how far to the side of it
-        if (Math.abs(off) < 0.45 && down > 1.5 && down < vine.length + 0.45) {
+        if (Math.abs(off) < (mode === "middle" ? 0.75 : 0.45) && down > 1.5 && down < vine.length + 0.45) {
           holdVine(vine, clamp(down, 1.5, vine.length));
           return;
         }
@@ -1781,7 +1914,12 @@
 
     // ---- Getting hurt ----
     function hurt(how) {
+      if (mode === "middle") {
+        helpAcross();
+        return;
+      }
       if (how !== "fall" && hero.safeTime > 0) return;            // he has only just been hurt
+      run.lost += 1;
       run.hearts -= 1;
       showHearts();
       shake = 1;
@@ -1793,7 +1931,7 @@
         rideBubbleTo(run.bowl);                                   // out of hearts: back to the last fire he lit
       } else if (how === "fall") {
         rideBubbleTo(hero.safeSpot);                              // back to where he jumped from
-      } else {
+      } else if (hero.move !== "ride") {                          // (the seal just goes on)
         hero.vy = 13;                                             // thorns and beetles knock him up and back
         hero.vx = -hero.facing * 5;
         hero.steerLock = 0.22;
@@ -1801,9 +1939,59 @@
       }
     }
 
+    // Middle mode: a fall costs nothing. The bubble takes him back to where he jumped from, and
+    // after three falls in the same spot it carries him over to the other side.
+    function helpAcross() {
+      const stops = level.route;
+      let near = 0;                                                       // which stop of the easy route did he jump from?
+      const away = (stop) => Math.abs(stop.x - hero.safeSpot.x) + Math.abs(stop.y - hero.safeSpot.y) * 2;
+      stops.forEach((stop, i) => { if (stop.kind === "floor" && away(stop) < away(stops[near])) near = i; });
+      while (stops[near].runs) near += 1;                                 // the end of that floor
+      run.falls = run.fellAt === near ? run.falls + 1 : 1;
+      run.fellAt = near;
+      playTone(420, 200, 0.2, 0.14, 0, "triangle");
+      if (run.falls < 3) {
+        rideBubbleTo(hero.safeSpot);
+        return;
+      }
+      carryOn(near);
+    }
+
+    // The bubble takes him to the next floor he could stand on.
+    function carryOn(near) {
+      const stops = level.route;
+      let far = near + 1;
+      while (far < stops.length - 1 && (stops[far].kind !== "floor" || stops[far].spring)) far += 1;
+      run.fellAt = -1;
+      run.trying = 0;
+      rideBubbleTo(stops[far]);
+      playTune([523, 659, 784], 0.2);
+    }
+
+    // Middle mode: in a tower there is nothing to fall into, but you can still get stuck there. So if he
+    // has been trying for HELP_AFTER seconds without getting any further, the bubble comes as well.
+    function watchProgress(dt) {
+      if (level.hidden || !["ground", "air", "wall", "vine"].includes(hero.move)) return;
+      const stops = level.route;
+      for (let i = stops.length - 1; i > run.reached; i--) {              // has he got to a new letter of the easy route?
+        if (Math.abs(stops[i].x - hero.x) < 1.6 && Math.abs(stops[i].y - hero.y) < 1.2) {
+          run.reached = i;
+          run.trying = 0;
+        }
+      }
+      if (steering() !== 0 || jumpHeld()) run.trying += dt;               // (standing still and looking around doesn't count)
+      if (run.trying < HELP_AFTER) return;
+      let near = run.reached;
+      while (stops[near].runs) near += 1;
+      carryOn(near);
+    }
+
+
     // A bubble carries him back, so there is never a "game over" screen.
     function rideBubbleTo(spot) {
       const far = Math.hypot(spot.x - hero.x, spot.y - hero.y);           // hypot = straight-line distance
+      if (level.seal && (hero.move === "ride" || spot.x < level.seal.home.x + 2)) level.seal = newSeal(level.seal.home.x, level.seal.home.y, level.seal.exit);      // he will need it again
+      hero.barrel = null;
       if (hero.vine) dropVine();
       hero.move = "bubble";
       hero.ride = { fromX: hero.x, fromY: hero.y, toX: spot.x, toY: spot.y, share: 0, seconds: clamp(far / 12, 0.9, 2.2) };
@@ -1827,6 +2015,10 @@
       hero.turn = 0;
       hero.lastWallJump = 0;
       hero.safeTime = 1;
+      if (partner) {
+        const next = besides(hero.x, hero.y);
+        partnerTo(() => next);
+      }
       if (run.hearts <= 0) {
         run.hearts = HEARTS;
         showHearts();
@@ -1857,6 +2049,14 @@
         swing(dt, high < 0.5 ? (vine.speed >= 0 ? 1 : -1) : 0);
         hero.waiting += dt;
         if (hero.tapped > 0 && hero.waiting > 0.3) startLeap(next);
+      } else if (hero.move === "barrel") {
+        sitInBarrel(dt);
+        hero.waiting += dt;
+        if (hero.tapped > 0 && hero.waiting > 0.3) {
+          boom(hero.barrel, hero.barrel.aim.angle);
+          startLeap(next, true);
+          hero.leap = planShot(hero.x, hero.y, next.x, next.y);
+        }
       } else if (hero.move === "wall") {
         hero.waiting += dt;
         if (hero.tapped > 0) startLeap(next);
@@ -1869,7 +2069,10 @@
         hero.facing = next.x >= hero.x ? 1 : -1;
         hero.move = hero.onGround ? "ground" : "air";
         if (hero.onGround) hero.waiting += dt;
-        if (hero.onGround && hero.tapped > 0) startLeap(next);
+        if (hero.onGround && hero.tapped > 0) {
+          if (here.rides) hopOnSeal();
+          else startLeap(next);
+        }
       }
     }
 
@@ -1911,19 +2114,20 @@
     // Work out a leap. If you know how high it must go, you know the speed he
     // has to push off with and how long he will be in the air. Then the
     // sideways speed is just distance ÷ time, and he can't miss.
-    function planLeap(fromX, fromY, toX, toY, extra) {
+    function planLeap(fromX, fromY, toX, toY, extra, otherPull) {
+      const pull = otherPull || LEAP_PULL;
       const across = Math.abs(toX - fromX);
       const top = Math.max(fromY, toY) + 0.9 + across * 0.08 + (extra || 0);      // the highest point of the leap
-      const upSpeed = Math.sqrt(2 * LEAP_PULL * (top - fromY));
-      const seconds = upSpeed / LEAP_PULL + Math.sqrt(2 * (top - toY) / LEAP_PULL);   // going up + coming down
-      return { fromX: fromX, fromY: fromY, toX: toX, toY: toY, upSpeed: upSpeed, seconds: seconds, time: 0, flips: across > 3.5 ? 1 : 0 };
+      const upSpeed = Math.sqrt(2 * pull * (top - fromY));
+      const seconds = upSpeed / pull + Math.sqrt(2 * (top - toY) / pull);             // going up + coming down
+      return { fromX: fromX, fromY: fromY, toX: toX, toY: toY, upSpeed: upSpeed, pull: pull, seconds: seconds, time: 0, then: null, shot: false, flips: across > 3.5 ? 1 : 0 };
     }
 
     // Where a leap has got to after `time` seconds.
     function leapPoint(leap, time) {
       return {
         x: mix(leap.fromX, leap.toX, time / leap.seconds),
-        y: leap.fromY + leap.upSpeed * time - LEAP_PULL * time * time / 2,
+        y: leap.fromY + leap.upSpeed * time - leap.pull * time * time / 2,
       };
     }
 
@@ -1950,10 +2154,17 @@
       hero.x = at.x;
       hero.y = at.y;
       hero.vx = (leap.toX - leap.fromX) / leap.seconds;
-      hero.vy = leap.upSpeed - LEAP_PULL * leap.time;
+      hero.vy = leap.upSpeed - leap.pull * leap.time;
       const share = leap.time / leap.seconds;
       hero.turn = leap.flips * Math.PI * 2 * clamp((share - 0.15) / 0.65, 0, 1);      // one somersault in the middle of a long leap
       if (share < 1) return;
+
+      if (leap.then) {                                                    // a leap onto the seal, or into the stone face: something else happens there
+        hero.leap = null;
+        hero.turn = 0;
+        leap.then();
+        return;
+      }
 
       // He's there.
       const spot = level.route[hero.spot + 1];
@@ -1965,6 +2176,8 @@
         spot.vine.angle = 0;
         spot.vine.speed = 0;
         holdVine(spot.vine, spot.vine.length);
+      } else if (spot.kind === "barrel") {
+        climbIn(spot.barrel);
       } else if (spot.kind === "wall") {
         hero.move = "wall";
         hero.wall = spot.side;
@@ -1989,6 +2202,7 @@
     // A tap in easy mode. It always does something.
     function tap(x, y) {
       idleTime = 0;
+      if (tapPartner(x, y)) return;                                       // the second climber does a trick
       if (tapSurprise(x, y)) return;                                      // it was a parrot, a bat, a friend...
       if (hero.lookingAt && hero.lookingAt.act === 0) {                   // he is standing in front of a chest: any tap opens it
         setOff(hero.lookingAt);
@@ -2016,12 +2230,212 @@
     }
 
     // ====================================================================
+    // TWO CLIMBERS. In easy and middle mode a second one can come along, for
+    // two children with one iPad. He does exactly what the first one did, a
+    // moment later: the first one leaves a trail of notes ("I was here, doing
+    // this"), and the second one reads them. A tap on him makes him do a trick.
+    //
+    // He never stands on top of the first one. He may read on until the last
+    // note that is a place to rest: a vine or a barrel (there is room for two),
+    // or the ground or a wall, at least APART blocks away from where the first one is now.
+    // ====================================================================
+    const APART = 0.95;
+    const RESTS = ["ground", "wall", "vine", "barrel"];
+
+    function newPartner(x, y) {
+      return Object.assign(newPuppet(outfit.second, outfit.scarves[outfit.second], x, y), {
+        hats: outfit.hats[outfit.second],
+        trail: [],               // the notes he hasn't read yet
+        budget: 0,               // seconds he may still read
+        jump: null,              // a hop of his own, when there is no trail to follow
+        riding: false,           // sitting on the seal
+        trick: 0,                // seconds left of a trick
+        lift: 0,                 // how high he jumps during a trick
+        block: 0, standX: 0, standY: 0,                                   // the tricks want these, just like on the dress-up screen
+      });
+    }
+
+    // One note.
+    function leaveTrail(dt) {
+      const last = partner.trail[partner.trail.length - 1];
+      if (["ride", "bubble", "cheer"].includes(hero.move) || run.trip) return;
+      if (last && last.move === hero.move) {
+        if (hero.move === "vine" || hero.move === "barrel") return;       // one note is enough, however long he hangs there
+        if (last.x === hero.x && last.y === hero.y) return;               // he is standing still
+      }
+      partner.trail.push({ dt: dt, x: hero.x, y: hero.y, vx: hero.vx, vy: hero.vy, facing: hero.facing, move: hero.move, turn: hero.turn, vine: hero.vine, barrel: hero.barrel, skating: hero.skating });
+    }
+
+    function movePartner(dt) {
+      const p = partner;
+      p.trick = Math.max(0, p.trick - dt);
+      leaveTrail(dt);
+      if (p.riding) {
+        sitBehind(p);
+        if (hero.move === "ride") return;
+      }
+      if (p.jump) {                                                       // a hop of his own
+        const jump = p.jump;
+        jump.time = Math.min(jump.seconds, jump.time + dt);
+        const share = jump.time / jump.seconds;
+        const to = jump.where();
+        p.vx = (to.x - jump.x) / jump.seconds;
+        p.vy = Math.cos(share * Math.PI) * 6;
+        p.x = mix(jump.x, to.x, share);
+        p.y = mix(jump.y, to.y, share) + Math.sin(share * Math.PI) * 1.3;
+        p.move = "leap";
+        p.turn = 0;
+        if (Math.abs(p.vx) > 0.5) p.facing = Math.sign(p.vx);
+        if (share < 1) return;
+        p.jump = null;
+        p.vx = p.vy = 0;
+        p.move = "ground";
+        p.riding = jump.onSeal;
+        return;
+      }
+
+      // How far may he read?
+      let far = p.trail.length - 1;
+      while (far >= 0 && !canRest(p.trail[far])) far -= 1;
+      if (far < 0 && !RESTS.includes(p.move) && !p.riding) far = p.trail.findIndex((note) => RESTS.includes(note.move));      // he is in the air: at least let him land
+      if (far >= 0) {
+        p.riding = false;
+        const behind = (far + 1) / 120;
+        p.budget = Math.min(p.budget + dt * (behind > 0.9 ? 1.4 : 1), 0.1);
+        let read = 0;
+        while (read <= far && p.budget >= p.trail[read].dt) {
+          p.budget -= p.trail[read].dt;
+          read += 1;
+        }
+        if (read > 0) {
+          const note = p.trail[read - 1];
+          if (p.barrel && note.barrel !== p.barrel) smoke(p.barrel, p.barrel.aim.angle, 0.5);        // boom, a smaller one
+          if (note.barrel && note.barrel !== p.barrel) note.barrel.kick = 0.25;
+          for (const what of ["vx", "vy", "facing", "move", "turn", "vine", "barrel", "skating"]) p[what] = note[what];
+          p.goX = note.x;
+          p.goY = note.y;
+          p.trail.splice(0, read);                                        // tear those notes off
+        }
+      } else if (p.move === "ground") {
+        p.vx = 0;
+        p.skating = false;
+        if (Math.abs(hero.x - p.x) > 0.3) p.facing = hero.x > p.x ? 1 : -1;
+      }
+
+      if (p.move === "vine" && p.vine) {                                  // hold on to the end of it, wherever it swings
+        const reach = p.vine.length + HANG - (p.vine === hero.vine ? 1.05 : 0);                     // above the first one, if they are on the same vine
+        p.goX = p.vine.x + Math.sin(p.vine.angle) * reach;
+        p.goY = p.vine.top - Math.cos(p.vine.angle) * reach;
+      }
+      if (p.riding || p.goX === undefined) return;
+      const glide = ease(p.move === "ground" || p.move === "vine" ? 26 : 60, dt);                  // so that small gaps in the trail don't show
+      p.x += (p.goX - p.x) * glide;
+      p.y += (p.goY - p.y) * glide;
+    }
+
+    function sitBehind(p) {
+      p.x = level.seal.x - 0.56;
+      p.y = level.seal.y + SEAT - 0.04;
+      p.vx = level.seal.vx;
+      p.vy = level.seal.vy;
+      p.move = "ride";
+      p.facing = 1;
+      p.turn = 0;
+    }
+
+    // May he stop here? Two fit on one vine, and into one barrel.
+    function canRest(note) {
+      if (note.move === "vine" || note.move === "barrel") return true;
+      return RESTS.includes(note.move) && Math.hypot(note.x - hero.x, note.y - hero.y) >= APART;
+    }
+
+    // There is no trail to follow: a hop to a place next to the first one.
+    function partnerTo(where, onSeal) {
+      if (!partner) return;
+      Object.assign(partner, { trail: [], budget: 0, vine: null, barrel: null, riding: false, goX: undefined, turn: 0, move: "leap" });
+      partner.jump = { x: partner.x, y: partner.y, where: where, onSeal: Boolean(onSeal), time: 0, seconds: clamp(Math.hypot(where().x - partner.x, where().y - partner.y) / 9, 0.45, 1.4) };
+    }
+
+    // Is there room next to this spot? Behind it if possible.
+    function besides(x, y) {
+      for (const side of [-1, 1]) {
+        const col = Math.floor(x + side * APART);
+        if (isFloor(col, Math.round(y) - 1) && !solid(col, Math.round(y))) return { x: x + side * APART, y: Math.round(y) };
+      }
+      return { x: x, y: Math.round(y) };
+    }
+
+    function moodOfPartner() {
+      if (partner.move !== "ground" || Math.abs(partner.vx) > 0.6) return "";
+      if (hero.move === "cheer") return APES[partner.kind].big && level.friend && level.friend.mood === "drum" ? "drum" : "cheer";
+      if (state === "start") return "wave";
+      return hero.waiting > 0.4 ? "ready" : "";
+    }
+
+    // A tap on him. (While he is busy with a trick, taps go straight through him.)
+    function tapPartner(x, y) {
+      const p = partner;
+      if (!p || p.trick > 0 || p.barrel) return false;
+      const near = Math.hypot(x - p.x, y - p.y - 0.5);
+      if (near > 1.1 || near > Math.hypot(x - hero.x, y - hero.y - 0.5)) return false;
+      p.trick = 1.3;
+      p.beatTime = 0.17;
+      sayHello(p);
+      floatUp("heart", "#ff4f6d", p.x, p.y + 1.3);
+      burst(p.x, p.y + 0.6, 8, COLORS, 5);
+      return true;
+    }
+
+    function posePartner(dt) {
+      const p = partner;
+      p.mood = moodOfPartner();
+      p.lift = 0;
+      if (hero.move === "cheer" && p.move === "ground" && p.mood === "cheer") p.lift = Math.abs(Math.sin(clock * 6.5)) * 0.5;
+      const real = { move: p.move, vy: p.vy, turn: p.turn };
+      if (p.trick > 0) {
+        if (p.move === "ground" && Math.abs(p.vx) < 0.6) {
+          p.block = unit;
+          p.standX = screenX(p.x);
+          p.standY = screenY(p.y);
+          (TRICKS[p.kind] || TRICKS.gorilla)(p, 1.3 - p.trick, dt);       // the same tricks as on the dress-up screen
+        } else if (p.move !== "vine" && p.move !== "ride") {
+          p.turn += (1.3 - p.trick) / 1.3 * Math.PI * 4;                  // in the air: twice round
+        }
+      }
+      drum(p, dt, 0.12);
+      animate(p, dt);
+      p.showTurn = p.turn;
+      p.showMove = p.move;
+      Object.assign(p, real);
+    }
+
+    function drawPartner() {
+      const p = partner;
+      if (!p || !inView(p.x, p.y)) return;
+      const real = { move: p.move, turn: p.turn };
+      p.turn = p.showTurn === undefined ? p.turn : p.showTurn;
+      const angle = p.barrel ? angleOf(p.barrel) : 0;
+      const out = p.barrel ? 0.46 - p.barrel.kick * 0.35 : 0;
+      const aside = p.barrel && p.barrel === hero.barrel ? 0.23 : 0;      // two heads in one barrel
+      drawApe(p, screenX(p.x + Math.cos(angle) * out - Math.sin(angle) * aside), screenY(p.y + p.lift + Math.sin(angle) * out + Math.cos(angle) * aside), unit * 0.96);
+      Object.assign(p, real);
+    }
+
+    // ====================================================================
     // THINGS HE MEETS ON THE WAY (both modes)
     // ====================================================================
     function touchThings() {
       if (hero.move === "bubble" || hero.move === "cheer") return;
       const middleY = hero.y + 0.5;
-      if (mode === "hard") meetSurprises();
+      if (level.hidden) {                                                 // in the secret room the bananas come to him
+        for (const banana of level.bananas) {
+          const far = Math.hypot(hero.x - banana.x, middleY - banana.y);
+          if (banana.taken || far > 2.6 || far < 0.1) continue;
+          banana.x += (hero.x - banana.x) / far * 0.09;
+          banana.y += (middleY - banana.y) / far * 0.09;
+        }
+      }
+      if (mode !== "easy") meetSurprises();
 
       for (const banana of level.bananas) {
         if (!banana.taken && Math.hypot(banana.x - hero.x, banana.y - middleY) < 0.85) takeBanana(banana);
@@ -2039,7 +2453,20 @@
         hurt("thorns");
       }
 
-      if (Math.hypot(level.goal.x - hero.x, level.goal.y - middleY) < 1) win();
+      if (Math.hypot(level.goal.x - hero.x, level.goal.y - middleY) < 1) {
+        if (level.hidden) leaveSecret();
+        else win();
+        return;
+      }
+
+      // A bump with his head right under the stone face opens its mouth. In middle and hard mode, sitting on the seal does it by itself.
+      if (mode === "easy") return;
+      if (hero.bumped) {
+        const face = level.surprises.find((each) => each.kind === "face" && Math.abs(each.x - hero.x) < 1.7 && each.y > hero.y && each.y - hero.y < 7);
+        if (face) openMouth(face);
+      }
+      const seal = level.seal;
+      if (seal && seal.mood === "asleep" && Math.abs(seal.x - hero.x) < 0.75 && Math.abs(seal.y - hero.y) < 0.9 && (hero.move === "ground" || hero.move === "air")) wakeSeal();
     }
 
     function takeBanana(banana) {
@@ -2072,8 +2499,22 @@
     function meetWalker(walker) {
       const across = Math.abs(walker.x - hero.x);
       const above = hero.y - walker.y;
-      if (mode === "easy") {
-        // A friend: it gives a happy little jump as he goes by.
+      if (hero.move === "ride" && mode === "hard") {                      // out of the way! The seal is coming
+        if (across > 0.9 || above > 1.4) return;
+        walker.flat = 0.4;
+        burst(walker.x, walker.y + 0.4, 12, ["#ffffff", "#d5e6ff"], 7);
+        playTone(500, 180, 0.09, 0.2, 0, "triangle");
+        return;
+      }
+      if (mode !== "hard") {
+        // A friend: it gives a happy little jump as he goes by. In middle mode you can bounce on it, too.
+        if (mode === "middle" && across < 0.66 && above > 0.12 && above < 0.6 && hero.vy < 0) {
+          hero.vy = jumpHeld() ? 17.5 : 11;
+          hero.stretch = 0.2;
+          hero.lastWallJump = 0;
+          walker.greeted = false;                                         // (so that it gets another heart)
+          playTone(260, 700, 0.12, 0.14, 0);
+        }
         if (across < 1.3 && Math.abs(above) < 1.5 && !walker.greeted) {
           walker.greeted = true;
           walker.hop = 0.5;
@@ -2107,7 +2548,7 @@
           continue;
         }
         walker.hop = Math.max(0, (walker.hop || 0) - dt);
-        if (mode === "hard" && !walker.awake) {
+        if (mode !== "easy" && !walker.awake) {
           // It sets off when he comes close. So if you run the same way twice, you meet it at the same spot twice.
           walker.awake = Math.abs(walker.x - hero.x) < 14 && Math.abs(walker.y - hero.y) < 8;
           if (!walker.awake) continue;
@@ -2130,6 +2571,13 @@
       const first = !met.includes(place) && !joining.includes(place);     // is this the first time you are up here?
       const hat = friendOf(place).hat;
       if (first) joining.push(place);
+      giveMedals();
+      if (partner) {
+        let floor = Math.floor(level.goal.y);
+        while (!isFloor(Math.floor(hero.x), floor - 1) && floor > level.goal.y - 6) floor -= 1;
+        const next = besides(hero.x, floor);
+        partnerTo(() => next);
+      }
       if (level.friend && HATS[hat] && !hero.hats.includes(hat)) run.gift = { hat: hat, keep: first, time: 0 };
       shake = 0.5;
       burst(level.goal.x, level.goal.y, 40, COLORS, 9);
@@ -2143,6 +2591,62 @@
       } else {
         save(slot(SAVE_STARS, place), Math.floor(loadNumber(slot(SAVE_STARS, place))) + 1);
       }
+    }
+
+    // ====================================================================
+    // MEDALS. One for picking up every banana (middle and hard mode), and one
+    // for getting to the top without losing a heart (hard mode).
+    // ====================================================================
+    const MEDAL_AFTER = 2.5;      // seconds into the party before the first one appears (the hat comes first)
+
+    function medalsOf(name) {
+      return (loadText(slot(SAVE_MEDALS, name)) || "").split(" ").filter((each) => each === "bananas" || each === "hearts");
+    }
+
+    function giveMedals() {
+      if (mode === "easy") return;                                        // he picks them up by himself there, so it would mean nothing
+      if (level.bananas.every((each) => each.taken)) run.medals.push("bananas");
+      if (mode === "hard" && run.lost === 0) run.medals.push("hearts");
+      const all = medalsOf(place).concat(run.medals);
+      if (run.medals.length > 0) save(slot(SAVE_MEDALS, place), all.filter((each, i) => all.indexOf(each) === i).join(" "));      // every kind only once
+    }
+
+    // A little one for the labels on the map.
+    function medalIcon(kind, mine) {
+      const inside = kind === "bananas"
+        ? '<path d="M-20 -8 Q0 34 20 -8 Q0 8 -20 -8 Z" transform="translate(0 6) rotate(20)" fill="#fff6c9" stroke="#8a5208" stroke-width="4" stroke-linejoin="round"/>'
+        : '<path d="M0 24 C-34 -2 -18 -26 0 -8 C18 -26 34 -2 0 24 Z" transform="translate(0 6)" fill="#ff4f6d" stroke="#8f1f38" stroke-width="4"/>';
+      const look = mine.includes(kind) ? "" : ' style="opacity:0.28;filter:grayscale(1)"';
+      return '<svg class="icon"' + look + ' viewBox="-48 -48 96 96"><path d="M-24 -46 L-6 -16 L6 -16 L24 -46 Z" fill="#3fa7f5"/><circle cy="8" r="36" fill="#ffc83d" stroke="#b07608" stroke-width="6"/>' + inside + "</svg>";
+    }
+
+    // The big ones at the party. They pop up one after another.
+    function drawMedals() {
+      const t = PARTY_SECONDS - partyTime;                                // seconds since the party began
+      const size = Math.min(width, height) * 0.2;
+      run.medals.forEach((kind, i) => {
+        const age = t - MEDAL_AFTER - i * 0.5;
+        if (age <= 0) return;
+        const grow = Math.min(1, age * 5) * (1 + Math.sin(Math.min(1, age * 2) * Math.PI) * 0.35);      // too big first, then just right
+        ctx.save();
+        ctx.translate(width / 2 + (i - (run.medals.length - 1) / 2) * size * 1.25, height * 0.2);
+        ctx.scale(size * grow, -size * grow);
+        ctx.rotate(Math.sin(clock * 3 + i) * 0.08);
+        ctx.fillStyle = "#3fa7f5";                                        // the ribbon
+        ctx.beginPath();
+        ctx.moveTo(-0.26, 0.62); ctx.lineTo(0.26, 0.62); ctx.lineTo(0.08, 0.2); ctx.lineTo(-0.08, 0.2);
+        ctx.fill();
+        ctx.fillStyle = "#b07608";
+        dot(ctx, 0, 0, 0.44);
+        ctx.fillStyle = "#ffc83d";
+        dot(ctx, 0, 0, 0.38);
+        ctx.fillStyle = "#ffe08a";
+        dot(ctx, 0, 0, 0.3);
+        ctx.scale(0.5, 0.5);
+        if (kind === "bananas") paintBananaShape(ctx, "#fff6c9", "#c97f10");
+        else SHAPES.heart({ color: "#ff4f6d" });
+        ctx.restore();
+      });
     }
 
     // ====================================================================
@@ -2229,6 +2733,339 @@
     }
 
     // ====================================================================
+    // BARRELS. They hang from balloons. He climbs in, the barrel points at the
+    // next letter of the easy route, and BOOM.
+    //   Easy and middle: it points exactly the right way. You can't miss.
+    //   Hard: it swings up and down. Jump when it points the right way: the
+    //         star on it lights up. The swing always starts at the same angle,
+    //         so the same timing always works.
+    // ====================================================================
+    const SHOT_PULL = 22;         // a gentler gravity for somebody who is shot out of a barrel
+    const SWING_FAR = 0.7;        // hard mode: how far it swings to each side, in radians (0.7 is 40 degrees)...
+    const SWING_SPEED = 3.1;      // ...and how fast
+    const GOOD_AIM = 0.17;        // how much you can be off
+
+    function newBarrel(x, y) {
+      return { x: x, y: y, aim: { angle: Math.PI / 4, speed: 18, seconds: 1 }, time: 0, kick: 0, seed: hash(x, y, 71) * 6 };      // kick = it jumps back when it goes off
+    }
+
+    // The flight from here to there: a high, slow arc with two somersaults.
+    function planShot(fromX, fromY, toX, toY) {
+      const across = Math.abs(toX - fromX);
+      return Object.assign(planLeap(fromX, fromY, toX, toY, 0.7 + across * 0.04, SHOT_PULL), { flips: 2, shot: true });
+    }
+
+    // Which way must the barrel point, and how hard must it shoot, to get him from one stop to the next?
+    function aimAt(stop, next) {
+      const plan = planShot(stop.x, stop.y, next.x, next.y);
+      const vx = (plan.toX - plan.fromX) / plan.seconds;
+      return { angle: Math.atan2(plan.upSpeed, vx), speed: Math.hypot(vx, plan.upSpeed), seconds: plan.seconds };
+    }
+
+    // Where a barrel points right now.
+    function angleOf(barrel) {
+      const swings = mode === "hard" && hero.barrel === barrel;
+      return barrel.aim.angle + (swings ? Math.cos(barrel.time * SWING_SPEED) * SWING_FAR : Math.sin(clock * 1.6 + barrel.seed) * 0.05);
+    }
+
+    // Is there a barrel within reach?
+    function reachBarrel() {
+      const reach = mode === "middle" ? 1.35 : 1.05;
+      for (const barrel of level.barrels) {
+        if (barrel === hero.lastBarrel && hero.shotTime > -0.6) continue;                    // he has only just come out of this one
+        if (Math.hypot(barrel.x - hero.x, barrel.y - hero.y - 0.5) < reach) {
+          climbIn(barrel);
+          return;
+        }
+      }
+    }
+
+    function climbIn(barrel) {
+      hero.move = "barrel";
+      hero.barrel = barrel;
+      hero.onGround = false;
+      hero.waiting = 0;
+      hero.lastWallJump = 0;
+      hero.vx = hero.vy = 0;
+      barrel.time = 0;
+      barrel.kick = 0.25;
+      playTone(260, 130, 0.12, 0.22, 0, "triangle");                      // clonk
+      playNoise(0.1, 0.1, 700, 300, 0);
+    }
+
+    function sitInBarrel(dt) {
+      const barrel = hero.barrel;
+      barrel.time += dt;
+      const angle = angleOf(barrel);
+      hero.x = barrel.x;
+      hero.y = barrel.y - 0.5;
+      hero.facing = Math.cos(angle) >= 0 ? 1 : -1;
+      hero.turn = hero.facing === 1 ? Math.PI / 2 - angle : angle - Math.PI / 2;             // he leans the way the barrel points
+    }
+
+    // Hard and middle mode: out he goes, whichever way it points.
+    function shootOut() {
+      const barrel = hero.barrel;
+      const angle = angleOf(barrel);
+      boom(barrel, angle);
+      const off = Math.abs(angle - barrel.aim.angle);
+      const way = mode === "middle" || off < GOOD_AIM ? barrel.aim.angle : angle;          // nearly right is right
+      hero.move = "shot";
+      hero.vx = Math.cos(way) * barrel.aim.speed;
+      hero.vy = Math.sin(way) * barrel.aim.speed;
+      hero.shotTime = barrel.aim.seconds + 0.1;
+      hero.jumpAsked = 0;
+      hero.turn = 0;
+    }
+
+    function boom(barrel, angle) {
+      hero.lastBarrel = barrel;
+      hero.barrel = null;
+      smoke(barrel, angle, 1);
+      shake = 0.7;
+      playNoise(0.4, 0.24, 420, 90, 0);                                   // BOOM...
+      playTone(190, 48, 0.35, 0.34, 0, "triangle");
+      playTone(500, 1500, 0.5, 0.08, 0.08);                               // ...wheeeee
+    }
+
+    // A cloud of smoke out of a barrel. `big` = 1 for the first climber, less for the second.
+    function smoke(barrel, angle, big) {
+      const x = barrel.x + Math.cos(angle) * 0.9;
+      const y = barrel.y + Math.sin(angle) * 0.9;
+      barrel.kick = 1;
+      if (big < 1) {
+        playNoise(0.25, 0.1, 420, 90, 0);
+        playTone(230, 70, 0.22, 0.14, 0, "triangle");
+      }
+      for (let i = 0; i < 16 * big; i++) {
+        const way = angle + (Math.random() - 0.5) * 1.3;
+        const fast = 1 + Math.random() * 6;
+        bits.push({ x: x, y: y, vx: Math.cos(way) * fast, vy: Math.sin(way) * fast, pull: -0.6, size: 0.16 + Math.random() * 0.24, color: pick(["#ffffff", "#e4e2ea", "#c9c6d4"]), shape: null, round: true, life: 1, fade: 1.3 });
+      }
+      burst(x, y, 12 * big, ["#ffd23f", "#ff9f1c", "#ff5d5d"], 8);
+    }
+
+    function flyShot(dt) {
+      hero.shotTime -= dt;
+      hero.turn += hero.facing * hero.facing * 9.5 * dt;
+      fall(dt, SHOT_PULL, 30);
+      if (hero.onGround) {
+        hero.move = "ground";
+        hero.turn = 0;
+        rememberSafeSpot();
+        return;
+      }
+      reachBarrel();
+      if (hero.move !== "shot") return;
+      if (hero.shotTime <= 0 || hero.vx === 0 || hero.wall !== 0) {       // he has slowed down (or hit something): now you can steer again
+        hero.move = "air";
+        hero.turn = 0;
+      }
+      checkFall();
+    }
+
+    function moveBarrels(dt) {
+      for (const barrel of level.barrels) barrel.kick *= Math.exp(-7 * dt);
+      if (hero.move !== "shot") hero.shotTime -= dt;
+    }
+
+    // ====================================================================
+    // THE SEAL. It sleeps on the ice. Wake it, and it takes him for a ride on
+    // its tummy: over the ice, over the water, all the way to the next letter
+    // of the easy route. A tap (or jump) makes it leap.
+    // ====================================================================
+    const SEAL_SPEED = 10;
+    const SEAL_JUMP = 13.5;       // how hard it pushes off
+    const SEAL_PULL = 40;         // its gravity
+    const SEAT = 0.42;            // how high above the ice he sits
+    const SEAL_SHOW = 3;          // seconds it plays with its ball afterwards
+
+    function newSeal(x, y, exit) {
+      return { x: x, y: y, home: { x: x, y: y }, exit: exit || { x: x + 8, y: y }, mood: "asleep", vx: 0, vy: 0, grounded: true, act: 0, seed: hash(x, y, 9) * 10, tilt: 0 };
+    }
+
+    function hopOnSeal() {
+      startLeap({ x: level.seal.x, y: level.seal.y + SEAT });
+      hero.leap.then = wakeSeal;
+    }
+
+    function wakeSeal() {
+      const seal = level.seal;
+      hero.move = "ride";
+      hero.onGround = false;
+      hero.turn = 0;
+      hero.waiting = 0;
+      hero.tapped = 0;
+      hero.jumpAsked = 0;
+      hero.facing = 1;
+      seal.mood = "ride";
+      seal.vx = 1;
+      partnerTo(() => ({ x: level.seal.x - 0.56, y: level.seal.y + SEAT }), true);
+      bark(0);
+      burst(seal.x, seal.y + 0.4, 14, ["#ffffff", "#d5f1ff"], 5);
+    }
+
+    function bark(delay) {
+      for (const each of [0, 0.2, 0.4]) playTone(430, 270, 0.15, 0.13, delay + each, "sawtooth");       // "ark! ark! ark!"
+    }
+
+    // How high is the ice, or the water, under the seal?
+    function slideHeight(x, y) {
+      const col = Math.floor(x);
+      const lowest = roomAt(x).bottom - 4;
+      for (let row = Math.floor(y + 0.6); row > lowest; row--) {
+        if (tileAt(col, row - 1) === "~") return row - 0.28;              // floating
+        if (solid(col, row - 1)) return row;
+      }
+      return y;
+    }
+
+    function rideSeal(dt) {
+      const seal = level.seal;
+      hero.tapped = Math.max(0, hero.tapped - dt);
+      hero.jumpAsked = Math.max(0, hero.jumpAsked - dt);
+      hero.safeTime = Math.max(0, hero.safeTime - dt);
+      seal.vx = approach(seal.vx, SEAL_SPEED, 16 * dt);
+      const wet = tileAt(Math.floor(seal.x), Math.floor(seal.y - 0.3)) === "~";
+      if (seal.grounded && (hero.tapped > 0 || hero.jumpAsked > 0)) {
+        seal.vy = SEAL_JUMP;
+        seal.grounded = false;
+        hero.tapped = hero.jumpAsked = 0;
+        playTone(300, 720, 0.18, 0.15, 0);
+        if (wet) splash(seal.x, seal.y, 0.5);
+      }
+      const before = seal.vy;
+      seal.vy -= SEAL_PULL * dt;
+      seal.x += seal.vx * dt;
+      seal.y += (before + seal.vy) / 2 * dt;
+      const ground = slideHeight(seal.x, seal.y);
+      if (seal.y <= ground) {
+        if (!seal.grounded && seal.vy < -5) {
+          hero.stretch = -0.15;
+          if (wet) splash(seal.x, ground, 0.5);
+          else dust(seal.x, ground, 6);
+          playNoise(0.1, 0.1, 900, 400, 0);
+        }
+        seal.y = ground;
+        seal.vy = 0;
+        seal.grounded = true;
+      } else if (seal.y > ground + 0.1) {
+        seal.grounded = false;
+      }
+      seal.tilt += (clamp(seal.vy * 0.045, -0.5, 0.5) - seal.tilt) * ease(12, dt);
+      if (seal.grounded && Math.random() < dt * 45) {                     // spray, or chips of ice
+        bits.push({ x: seal.x - 0.7, y: seal.y + 0.1, vx: -1 - Math.random() * 2.5, vy: 1 + Math.random() * (wet ? 4 : 2), pull: 10, size: 0.07 + Math.random() * 0.07, color: wet ? "#ffffff" : "#e6f7ff", shape: null, round: true, life: 0.8, fade: 1.6 });
+      }
+      hero.x = seal.x + (partner ? 0.08 : -0.08);
+      hero.y = seal.y + SEAT;
+      hero.vx = seal.vx;
+      hero.vy = seal.vy;
+      if (mode === "hard" && tileAt(Math.floor(seal.x), Math.floor(seal.y + 0.1)) === "^" && seal.y - Math.floor(seal.y) < 0.5) hurt("thorns");
+      if (hero.move !== "ride" || !seal.grounded || seal.x < seal.exit.x - 2.6) return;
+
+      // The end of the ride: he hops off, and the seal gets its ball out.
+      seal.mood = "done";
+      seal.act = SEAL_SHOW;
+      bark(0.2);
+      if (mode === "easy") {
+        startLeap(level.route[hero.spot + 1]);
+      } else {
+        hero.move = "air";
+        hero.vy = 13;
+        hero.vx = 8;
+        playTone(300, 620, 0.13, 0.14, 0);
+      }
+    }
+
+    // The seal by itself: asleep, or sliding to a stop.
+    function moveSeal(dt) {
+      const seal = level.seal;
+      if (!seal || seal.mood !== "done") return;
+      seal.vx = approach(seal.vx, 0, 26 * dt);
+      seal.x += seal.vx * dt;
+      seal.tilt *= Math.exp(-8 * dt);
+      seal.act = Math.max(0, seal.act - dt);
+    }
+
+    // ====================================================================
+    // THE SECRET. The stone face in the temple opens its mouth if you tap it
+    // (easy mode), or if you jump and bump your head against the ceiling
+    // under it. Behind it is a room full of bananas. That room is a level of its own:
+    // while he is in there, the temple waits in run.temple.
+    // ====================================================================
+    const TRIP = 0.9;             // seconds for the picture to close and open again
+
+    function openMouth(face) {
+      if (run.secret || !PLACES[place].secret || level.hidden) return;    // once per climb
+      run.secret = { face: face, from: { x: hero.x, y: hero.y }, size: 0 };
+      if (face.act === 0) setOff(face);
+      face.mouth = 60;                                                    // it stays open until he is back
+      startLeap({ x: face.x, y: face.y - 0.75 });
+      hero.leap.then = () => {
+        hero.move = "air";
+        run.trip = { time: 0, there: false, change: enterSecret };
+        playTone(700, 160, 0.4, 0.16, 0);                                 // gulp!
+      };
+    }
+
+    function enterSecret() {
+      run.temple = { level: level, hero: hero, camera: camera, partner: partner };
+      buildLevel(PLACES[place].secret);
+      run.secret.size = level.bananas.length;
+      hero = newHero(level.start.x, level.start.y);
+      if (partner) partner = newPartner(hero.x - APART, hero.y);
+      camera = { x: cameraLimit(hero.x + 3), y: hero.y + 2, lead: 1.5, floor: hero.y };
+      forgetPictures();
+      playTune([523, 659, 784, 1047, 1319], 0.1);
+    }
+
+    function leaveSecret() {
+      if (run.trip) return;
+      run.trip = { time: 0, there: false, change: () => {
+        level = run.temple.level;
+        hero = run.temple.hero;
+        partner = run.temple.partner;
+        if (partner) Object.assign(partner, { trail: [], budget: 0, trick: 0 });
+        camera = run.temple.camera;
+        run.temple = null;
+        forgetPictures();
+        const face = run.secret.face;
+        face.mouth = 1.2;
+        startLeap(run.secret.from);                                       // out of the mouth, and down to where he came from
+        hero.leap.then = () => {
+          hero.move = "ground";
+          hero.onGround = true;
+          hero.vx = hero.vy = 0;
+          land(10);
+        };
+        playTone(200, 760, 0.3, 0.16, 0);
+      } };
+      playTone(500, 1200, 0.4, 0.12, 0);
+    }
+
+    // The picture closes like an eye, we change the level, and it opens again.
+    function moveTrip(dt) {
+      const trip = run.trip;
+      trip.time += dt;
+      if (!trip.there && trip.time >= TRIP / 2) {
+        trip.there = true;
+        trip.change();
+      }
+      if (trip.time >= TRIP) run.trip = null;
+    }
+
+    function drawTrip() {
+      const share = Math.abs(run.trip.time / TRIP * 2 - 1);               // 1 = wide open, 0 = shut
+      const x = screenX(hero.x);
+      const y = screenY(hero.y + 0.5);
+      ctx.fillStyle = "#1a1016";
+      ctx.beginPath();
+      ctx.rect(0, 0, width, height);
+      ctx.arc(x, y, Math.hypot(width, height) * share * share, 0, Math.PI * 2, true);        // true = the other way round, which makes it a hole
+      ctx.fill();
+    }
+
+    // ====================================================================
     // SURPRISES. Funny things to find on the way up. In easy mode you tap
     // them. In hard mode they go off by themselves when he comes close.
     //   letter: how they are written in THE PLACES    seconds: how long the trick lasts
@@ -2249,7 +3086,6 @@
       frog:   { letter: "r", seconds: 2, middle: 0.35, reach: 1, start: startFrog, draw: drawFrog, stop: 6 },
       snowman: { letter: "j", seconds: 2.4, middle: 0.8, reach: 1.1, start: startSnowman, draw: drawSnowman, stop: 6 },
       icicles: { letter: "i", seconds: 2.4, middle: 0.5, reach: 1.2, start: startIcicles, draw: drawMusicIcicles },
-      seal:   { letter: "z", seconds: 3, middle: 0.35, reach: 1, start: startSeal, draw: drawSeal, stop: 6 },
     };
 
     function newSurprise(kind, x, y) {
@@ -2259,7 +3095,8 @@
         rest: 0,                 // hard mode: seconds until it may go off again
         patience: SURPRISES[kind].stop || 0,                              // easy mode: seconds he will still stand and look at it
         seed: hash(x, y, 9) * 10,                                         // so that no two do the same thing at the same time
-        awake: 0,                // the stone face: how open its eyes are
+        awake: 0,                // the stone face: how open its eyes are...
+        mouth: 0, open: 0,       // ...how many seconds its mouth stays open, and how open it is
         rope: 18,                // the parrot: how long the ropes of its swing are
         inside: "",              // the chest: what is in it this time
         baby: null,              // the chest: a little monkey, gorilla or another climber, if that is what's in it
@@ -2276,6 +3113,8 @@
         }
         if (each.baby) animate(each.baby, dt);
         if (each.kind === "face") {
+          each.mouth = Math.max(0, each.mouth - dt);
+          each.open += ((each.mouth > 0 ? 1 : 0) - each.open) * ease(9, dt);
           const near = Math.hypot(hero.x - each.x, hero.y - each.y) < 9;
           each.awake += ((near || each.act > 0 ? 1 : 0) - each.awake) * ease(5, dt);
         }
@@ -2289,6 +3128,7 @@
         const trick = SURPRISES[each.kind];
         if (each.act === 0 && Math.hypot(x - each.x, y - each.y - trick.middle) < trick.reach) {
           setOff(each);
+          if (each.kind === "face" && hero.move === "ground" && hero.onGround && roomAt(each.x) === roomAt(hero.x)) openMouth(each);
           return true;
         }
       }
@@ -2444,7 +3284,7 @@
     // A tone that slides from one pitch to another. `wave` is the kind of
     // tone: leave it out for "sine", which is smooth.
     function playTone(fromPitch, toPitch, seconds, loudness, delay, wave) {
-      if (!audio) return;
+      if (!audio || sound === "off") return;
       if (audio.state !== "running") audio.resume();                      // phones put sound to sleep when you switch apps
       const start = audio.currentTime + delay;
       const tone = audio.createOscillator();
@@ -2494,7 +3334,7 @@
     // A rush of air, a thud or a rustle: random noise through a filter that
     // only lets sounds near one pitch through, and slides from one pitch to another.
     function playNoise(seconds, loudness, fromPitch, toPitch, delay) {
-      if (!audio) return;
+      if (!audio || sound === "off") return;
       if (audio.state !== "running") audio.resume();
       if (!hiss) {
         hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
@@ -2516,6 +3356,137 @@
       volume.connect(audio.destination);
       noise.start(start, Math.random() * 0.4);
       noise.stop(start + seconds + 0.02);
+    }
+
+    // ====================================================================
+    // MUSIC. Every place has its own tune, written down like the levels: with
+    // letters. Every word is one step long. C5 is a note (the number says how
+    // high: 4 is the middle of a piano, 5 is above it) and . is a rest. The |
+    // are only there to make it easier to read. In the drums x is a drum and
+    // s is a shaker. Change a letter, and you have changed the tune!
+    //   step: how long one step is, in seconds      lead: which instrument plays the tune (see INSTRUMENTS)
+    // ====================================================================
+    const MUSIC = {
+      temple: {                                                           // a marimba in the jungle
+        step: 0.19, lead: "wood",
+        tune: `A4 . C5 A4 . E4 G4 . | A4 . C5 D5 . C5 A4 . | G4 . E4 G4 . C5 D5 . | E5 . D5 . B4 . G4 . |
+               A4 . C5 A4 . E4 G4 . | A4 C5 D5 . E5 . D5 C5 | A4 . F4 A4 . C5 . A4 | G4 . E4 G4 A4 . . .`,
+        bass: `A2 . . A2 . . E2 . | A2 . . A2 . . E2 . | C3 . . C3 . . G2 . | E2 . . E2 . . G2 . |
+               A2 . . A2 . . E2 . | A2 . . A2 . . E2 . | F2 . . F2 . . C3 . | G2 . . E2 A2 . . .`,
+        drums: "x . s x . s x s",
+      },
+      beach: {                                                            // a ukulele on holiday
+        step: 0.175, lead: "pluck",
+        tune: `E5 . G5 . E5 C5 . E5 | G5 . E5 . C5 . D5 E5 | F5 . A5 . F5 . C5 . | D5 . G5 F5 . E5 D5 . |
+               E5 . G5 . E5 C5 . E5 | A5 . G5 . E5 . C5 . | F5 . E5 D5 . F5 E5 D5 | C5 . E5 . C5 . . .`,
+        bass: `C3 . . G2 . . C3 . | C3 . . G2 . . C3 . | F2 . . C3 . . F2 . | G2 . . D3 . . G2 . |
+               C3 . . G2 . . C3 . | A2 . . E3 . . A2 . | F2 . . F2 G2 . . G2 | C3 . . G2 C3 . . .`,
+        drums: "s . s x s . s x",
+      },
+      forest: {                                                           // a music box: a waltz, three beats in a bar
+        step: 0.27, lead: "box",
+        tune: `E5 . . G5 . E5 | C5 . . E5 . . | F5 . . A5 . F5 | D5 . . G5 . . |
+               E5 . . G5 . C6 | B5 . . G5 . . | A5 . F5 D5 . B4 | C5 . . . . .`,
+        bass: `C3 . G3 . E4 . | A2 . E3 . C4 . | F2 . C3 . A3 . | G2 . D3 . B3 . |
+               C3 . G3 . E4 . | E3 . G3 . B3 . | F2 . A3 . G2 . | C3 . G3 . E4 .`,
+        drums: ".",
+      },
+      snow: {                                                             // little bells under the northern lights
+        step: 0.26, lead: "bell",
+        tune: `C6 . . . G5 . E5 . | A5 . . . E5 . C5 . | F5 . A5 . C6 . . . | B5 . G5 . D5 . . . |
+               C6 . . . G5 . E5 . | D5 . E5 . A5 . . . | F5 . E5 . D5 . G5 . | E5 . . . C5 . . .`,
+        bass: `C3 . . G3 . . . . | A2 . . E3 . . . . | F2 . . C3 . . . . | G2 . . D3 . . . . |
+               C3 . . G3 . . . . | A2 . . E3 . . . . | F2 . . . G2 . . . | C3 . . G3 . . . .`,
+        drums: ". . . . s . . .",
+      },
+    };
+
+    // An instrument is a few plain tones at the same time: [how many times the pitch, how loud, how many seconds it rings].
+    const INSTRUMENTS = {
+      wood: [[1, 0.075, 0.32], [4, 0.018, 0.07]],
+      pluck: [[1, 0.06, 0.34], [2, 0.022, 0.18], [3, 0.01, 0.1]],
+      box: [[1, 0.05, 0.9], [3, 0.012, 0.35]],
+      bell: [[1, 0.045, 1.3], [2.76, 0.012, 0.5]],
+      bass: [[1, 0.085, 0.42], [2, 0.03, 0.25]],
+    };
+
+    // "A4" becomes 440, the number of times the air wobbles in a second. Every step on a piano is about 6% more.
+    function pitchOf(note) {
+      const step = "C D EF G A B".indexOf(note[0]) + (note[1] === "#" ? 1 : 0);
+      return 440 * Math.pow(2, (step - 9) / 12 + Number(note[note.length - 1]) - 4);
+    }
+
+    function stepsOf(text) {
+      return text.split(/[\s|]+/).filter((each) => each);                 // cut it up at the spaces and the |
+    }
+
+    // Called on every frame: lines up the notes of the next fifth of a second.
+    function playMusic() {
+      if (!audio) return;
+      if (!musicVolume || musicVolume.owner !== audio) {
+        musicVolume = audio.createGain();
+        musicVolume.owner = audio;
+        musicFilter = audio.createBiquadFilter();
+        musicFilter.type = "lowpass";                                     // only lets the low sounds through
+        musicFilter.connect(musicVolume);
+        musicVolume.connect(audio.destination);
+        musicVolume.gain.setValueAtTime(0, audio.currentTime);
+        musicMix = "";
+        song = null;
+      }
+      const loud = sound !== "all" || state !== "playing" ? 0 : run.finished ? 0.35 : 1;      // quieter at the party, because of the fanfare
+      const bright = roomAt(hero.x).inside ? 1500 : 9000;
+      if (musicMix !== loud + "/" + bright) {
+        musicMix = loud + "/" + bright;
+        musicVolume.gain.setTargetAtTime(loud, audio.currentTime, 0.12);                      // glide there
+        musicFilter.frequency.setTargetAtTime(bright, audio.currentTime, 0.3);
+      }
+      const plan = MUSIC[place] || MUSIC.temple;
+      if (loud === 0) return;
+      if (!song || song.place !== place) song = { place: place, step: 0, due: 0, tune: stepsOf(plan.tune), bass: stepsOf(plan.bass), drums: stepsOf(plan.drums) };
+      if (song.due < audio.currentTime) song.due = audio.currentTime + 0.05;                  // we have just begun, or come back
+      for (; song.due < audio.currentTime + 0.2; song.due += plan.step) {
+        const note = song.tune[song.step % song.tune.length];                                 // % makes it start again at the end
+        const low = song.bass[song.step % song.bass.length];
+        const drum = song.drums[song.step % song.drums.length];
+        if (note !== ".") ring(plan.lead, pitchOf(note), song.due);
+        if (low !== ".") ring("bass", pitchOf(low), song.due);
+        if (drum === "x") musicTone(150, 62, 0.07, 0.16, song.due);
+        if (drum === "s") musicTone(6200, 5200, 0.006, 0.04, song.due);
+        song.step += 1;
+      }
+    }
+
+    function ring(instrument, pitch, when) {
+      for (const [times, loudness, seconds] of INSTRUMENTS[instrument]) musicTone(pitch * times, pitch * times, loudness, seconds, when);
+    }
+
+    function musicTone(fromPitch, toPitch, loudness, seconds, when) {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.frequency.setValueAtTime(fromPitch, when);
+      if (toPitch !== fromPitch) tone.frequency.exponentialRampToValueAtTime(toPitch, when + seconds);
+      volume.gain.setValueAtTime(loudness, when);
+      volume.gain.exponentialRampToValueAtTime(0.0005, when + seconds);
+      tone.connect(volume);
+      volume.connect(musicFilter);
+      tone.start(when);
+      tone.stop(when + seconds + 0.02);
+    }
+
+    // The sound button on the title screen: everything, no music, nothing at all.
+    function showSound() {
+      const waves = { all: '<path d="M58 62 V26 L82 20 V54"/><circle class="body" cx="51" cy="63" r="8"/><circle class="body" cx="75" cy="55" r="8"/>', effects: '<path d="M60 36 Q70 50 60 64"/><path d="M72 26 Q90 50 72 74"/>', off: '<path d="M62 38 L84 62 M84 38 L62 62"/>' };
+      soundButton.innerHTML = '<svg viewBox="0 0 100 100"><path class="body" d="M14 40 H26 L42 26 V74 L26 60 H14 Z"/>' + waves[sound] + "</svg>";
+      soundButton.setAttribute("aria-label", { all: "Sound and music are on", effects: "Music is off", off: "All sound is off" }[sound]);
+    }
+
+    function changeSound() {
+      sound = { all: "effects", effects: "off", off: "all" }[sound];
+      save(SAVE_SOUND, sound);
+      wakeSound();
+      playNote(784, 0);
+      showSound();
     }
 
     // ====================================================================
@@ -2552,6 +3523,7 @@
     function update(dt) {
       clock += dt;
       idleTime += dt;
+      playMusic();
       if (state === "map") {
         takeNextPhoto();
         return;
@@ -2563,13 +3535,21 @@
         const step = Math.min(left, STEP);
         swayVines(step);
         if (state !== "playing") continue;                                // everything else holds still behind the start screen
+        if (run.trip) {
+          moveTrip(step);
+          continue;
+        }
+        moveBarrels(step);
+        moveSeal(step);
         moveWalkers(step);
         moveBouncers(step);
         moveHero(step);
+        if (partner) movePartner(step);
         touchThings();
         if (!run.finished) run.time += step;
       }
       if (state === "playing") moveSurprises(dt);
+      if (state === "playing" && mode === "middle" && !run.finished && !run.trip) watchProgress(dt);
       moveFriend(dt);
 
       for (const bowl of level.bowls) bowl.flare = Math.max(0, bowl.flare - dt * 1.5);
@@ -2577,6 +3557,7 @@
       hero.mood = heroMood();
       drum(hero, dt, run.finished ? 0.2 : 0.08);
       animate(hero, dt);
+      if (partner) posePartner(dt);
       if (state === "dress") moveActors(dt);
       moveBits(dt);
       moveCamera(dt);
@@ -2584,6 +3565,10 @@
 
       if (hero.move === "cheer" && state === "playing") {
         moveGift(dt);
+        for (let i = 0; i < run.medals.length; i++) {
+          const due = PARTY_SECONDS - MEDAL_AFTER - i * 0.5;              // ting!
+          if (partyTime > due && partyTime - dt <= due) playTune([1047, 1319, 1568], 0);
+        }
         partyTime -= dt;
         if (Math.random() < dt * 5) {
           burst(hero.x + (Math.random() - 0.5) * 8, hero.y + 1 + Math.random() * 4, 14, COLORS, 6);
@@ -2595,6 +3580,7 @@
     function moveHero(dt) {
       if (hero.move === "bubble") rideBubble(dt);
       else if (hero.move === "cheer") cheer(dt);
+      else if (hero.move === "ride") rideSeal(dt);
       else if (mode === "easy") followRoute(dt);
       else playByHand(dt);
       hero.x = clamp(hero.x, HALF, level.columns.length - HALF);
@@ -2652,10 +3638,17 @@
         aimX = hero.vine.x;                                               // follow the vine, not every swing
         lead = 2;
         floor = hero.vine.top - hero.vine.length - HANG;
+      } else if (hero.move === "barrel") {
+        lead = hero.facing * 3;                                           // where will it shoot him?
+        floor = hero.y + 0.6;
+      } else if (hero.move === "ride") {
+        aimX = hero.x + hero.vx / GLIDE;
+        lead = 3;
+        floor = slideHeight(level.seal.x, level.seal.y);
       } else if (hero.move === "leap") {
         aimX = hero.x + hero.vx / GLIDE;
-        floor = hero.leap.toY;                                            // start moving to where he will land
-      } else if (hero.move === "air") {
+        floor = hero.leap.shot ? Math.max(hero.leap.toY, hero.y - 2.2) : hero.leap.toY;      // start moving to where he will land
+      } else if (hero.move === "air" || hero.move === "shot") {
         // An ordinary jump doesn't move the camera up and down. A big one, or a fall, does.
         aimX = hero.x + hero.vx / GLIDE;
         if (hero.y < floor) floor = hero.y + Math.min(0, hero.vy) / GLIDE;
@@ -2704,7 +3697,12 @@
       originX = Math.round((width / 2 - camera.x * unit + wobbleX) * sharpness) / sharpness;
       originY = Math.round((height / 2 + camera.y * unit + wobbleY) * sharpness) / sharpness;
 
-      if (!walledIn()) drawDistance();
+      if (level.hidden) {
+        ctx.fillStyle = "#6e4325";                                        // on a very wide screen: what is left and right of the secret room
+        ctx.fillRect(0, 0, width, height);
+      } else if (!walledIn()) {
+        drawDistance();
+      }
       if (looks.beams) drawSunbeams();
       if (looks.behind) looks.behind();
       drawBlocks();
@@ -2716,9 +3714,20 @@
       for (const each of level.surprises) if (inView(each.x, each.y) || each.act > 0) SURPRISES[each.kind].draw(each);
       const friend = level.friend;
       if (friend && inView(friend.x, friend.y)) drawApe(friend, screenX(friend.x), screenY(friend.y + friend.lift), unit * friend.size);
-      drawGoal();
+      if (level.hidden) drawWayOut();
+      else drawGoal();
       for (const walker of level.walkers) if (!walker.gone && inView(walker.x, walker.y)) drawWalker(walker);
+      if (level.seal && inView(level.seal.x, level.seal.y)) drawSeal(level.seal);
+      const taken = [hero.barrel, partner && partner.barrel !== hero.barrel ? partner.barrel : null].filter((each) => each);
+      for (const barrel of level.barrels) if (!taken.includes(barrel)) drawBarrel(barrel, false);
+      for (const barrel of taken) {                                       // first the balloons, then whoever is in there, then the barrel over him
+        placePen(barrel.x, barrel.y, 1);
+        drawBalloons(0);
+        ctx.restore();
+      }
+      if (state !== "dress") drawPartner();
       if (state !== "dress") drawHero();
+      for (const barrel of taken) drawBarrel(barrel, true);
       drawGift();
       for (const pool of level.pools) drawPool(pool);
       drawBits();
@@ -2728,6 +3737,8 @@
       drawFrontLeaves();
       if (state === "playing") drawTwinkles();
       drawHint();
+      if (run.trip) drawTrip();
+      if (state === "playing" && run.finished) drawMedals();
       if (state === "dress") drawDressUp();
     }
 
@@ -3237,6 +4248,7 @@
     const BUILT_OF = {
       earth: { light: [146, 100, 62], dark: [54, 38, 36], paint: paintSoil },
       stone: { light: [205, 182, 136], dark: [62, 54, 60], paint: paintBricks, wall: paintBrickWall },
+      gold: { light: [255, 214, 112], dark: [132, 78, 40], paint: paintBricks, wall: paintBrickWall },
       sand: { light: [250, 220, 164], dark: [160, 108, 82], paint: paintSoil },
       wood: { light: [194, 136, 86], dark: [70, 46, 44], paint: paintBoards, wall: paintShipWall, bare: true },
       tower: { light: [252, 247, 236], dark: [128, 118, 134], paint: paintStripes, wall: paintTowerWall, bare: true },
@@ -5343,7 +6355,7 @@
       const hop = walker.hop > 0 ? Math.sin(walker.hop / 0.5 * Math.PI) * 0.5 : 0;
       placePen(walker.x, walker.y + hop, walker.facing);
       if (walker.flat > 0) ctx.scale(1.25, 0.3);                          // stamped on
-      LOOKS[place].walker(walker, mode === "easy");
+      LOOKS[place].walker(walker, mode !== "hard");
       ctx.restore();
     }
 
@@ -5574,6 +6586,26 @@
         return pose({
           hipX: -swing * 0.03, hipY: 0.25, chestX: 0.01 + swing * 0.03, chestY: 0.45, headX: 0.02 + swing * 0.08, headY: 0.77,
           handAX: 0.36 - swing * 0.09, handAY: 0.36, handBX: -0.34 - swing * 0.09, handBY: 0.36, footAX: 0.15, footBX: -0.16, look: swing, mouth: 0.1,
+        });
+      }
+      if (who.move === "barrel") {                                        // only his head and hands show
+        return pose({
+          hipY: 0.36, chestY: 0.52, headX: 0.02, headY: 0.82, handAX: 0.24, handAY: 0.7, handBX: -0.24, handBY: 0.7,
+          footAX: 0.06, footAY: 0.14, footBX: -0.06, footBY: 0.14, look: 0.3, mouth: 1,
+        });
+      }
+      if (who.move === "shot") {                                          // rolled up like a cannonball
+        return pose({
+          hipX: -0.02, hipY: 0.33, chestY: 0.47, headX: 0.09, headY: 0.7, handAX: 0.2, handAY: 0.32, handBX: 0.12, handBY: 0.28,
+          footAX: 0.17, footAY: 0.17, footBX: 0.06, footBY: 0.15, look: 0.7, mouth: 1,
+        });
+      }
+      if (who.move === "ride") {                                          // sitting on the seal, with his arms up when it leaps
+        const up = who.vy > 1 || who.vy < -3 ? 1 : 0;
+        const sway = Math.sin(clock * 9) * 0.02;
+        return pose({
+          hipX: -0.04, hipY: 0.2, chestX: 0.02 + sway, chestY: 0.4, headX: 0.05 + sway, headY: 0.73, handAX: up ? 0.24 : 0.26, handAY: up ? 1.02 : 0.24,
+          handBX: up ? -0.2 : -0.24, handBY: up ? 1.04 : 0.62 + sway * 3, footAX: 0.24, footAY: 0.02, footBX: 0.14, footBY: 0, look: 0.7, mouth: 1,
         });
       }
       if (who.move === "bubble") {
@@ -5815,7 +6847,10 @@
 
     function drawHero() {
       if (hero.safeTime > 0 && hero.move !== "bubble" && Math.sin(clock * 45) > 0.3) return;     // blinking: he has just been hurt
-      drawApe(hero, screenX(hero.x), screenY(hero.y), unit);
+      const angle = hero.barrel ? angleOf(hero.barrel) : 0;
+      const out = hero.barrel ? 0.46 - hero.barrel.kick * 0.35 : 0;      // how far his head sticks out of the barrel
+      const aside = hero.barrel && partner && partner.barrel === hero.barrel ? -0.2 : 0;
+      drawApe(hero, screenX(hero.x + Math.cos(angle) * out - Math.sin(angle) * aside), screenY(hero.y + Math.sin(angle) * out + Math.cos(angle) * aside), unit);
     }
 
     function drawNearArm(p, looks) {
@@ -6295,7 +7330,7 @@
 
     // The carved face is painted on the wall (see paintFaces). This adds the parts that move.
     function drawStoneFace(face) {
-      if (face.awake < 0.02) return;
+      if (face.awake < 0.02 && face.open < 0.02) return;
       const t = SURPRISES.face.seconds - face.act;
       const pop = face.act > 0 ? clamp(t * 6, 0, 1) * clamp(face.act * 5, 0, 1) : 0;
       placePen(face.x, face.y + 0.5, 1);
@@ -6318,7 +7353,15 @@
           ctx.stroke();
         }
       }
-      if (pop > 0) {                                                      // and a tongue
+      if (face.open > 0.02) {                                             // wide open, with something golden inside
+        ctx.fillStyle = "#3a2420";
+        oval(ctx, 0, -0.72, 0.8, 0.1 + 0.62 * face.open);
+        const glow = ctx.createRadialGradient(0, -0.8, 0, 0, -0.8, 0.75);
+        glow.addColorStop(0, "rgba(255, 220, 110, " + 0.95 * face.open + ")");
+        glow.addColorStop(1, "rgba(255, 170, 60, 0)");
+        ctx.fillStyle = glow;
+        oval(ctx, 0, -0.76, 0.7, 0.05 + 0.55 * face.open);
+      } else if (pop > 0) {                                               // and a tongue
         const wag = Math.sin(clock * 14) * 0.08;
         ctx.fillStyle = "#e8506e";
         ctx.beginPath();
@@ -6715,15 +7758,127 @@
       ctx.restore();
     }
 
-    function startSeal(seal) {
-      for (const delay of [0, 0.22, 0.44]) playTone(420, 260, 0.16, 0.16, delay, "sawtooth");       // "ark! ark! ark!"
-      playTone(500, 1100, 0.12, 0.1, 0.75);
-      seal.act = SURPRISES.seal.seconds;
+    // On its tummy, as fast as it can.
+    function drawSealRide(seal) {
+      const line = "#26344f";
+      const flap = Math.sin(clock * 16) * 0.1;
+      placePen(seal.x, seal.y, 1);
+      ctx.translate(0, 0.2);
+      ctx.rotate(seal.tilt);
+      ctx.translate(0, -0.2);
+      inked(line, 0.032, () => {
+        blob(-0.95, 0.24 + flap, 0.2, 0.065, "#6f86ab", 0.6 + flap);      // tail
+        blob(-0.95, 0.2 + flap, 0.2, 0.06, "#6f86ab", -0.1 + flap);
+        blob(-0.12, 0.24, 0.8, 0.24, "#8198bd", 0.04);
+        limb(0.4, 0.27, 0.76, 0.46, 0.45, 0.2, 0.34, "#8198bd");
+        blob(0.82, 0.5, 0.215, 0.195, "#8198bd");
+        blob(0.28, 0.08, 0.2, 0.06, "#6f86ab", -0.6 + flap * 2);          // flipper
+      });
+      blob(0.0, 0.11, 0.6, 0.1, "#b9cbe6");
+      blob(0.92, 0.46, 0.12, 0.085, "#d5e2f5");
+      blob(0.99, 0.51, 0.035, 0.027, line);
+      blob(0.85, 0.57, 0.035, 0.042, "#1b1020");
+      blob(0.862, 0.585, 0.012, 0.013, "#ffffff");
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 0.022;
+      ctx.beginPath();
+      ctx.arc(0.9, 0.46, 0.07, Math.PI * 1.15, Math.PI * 1.8);            // it likes this
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // Fast asleep on the ice. Wake it and it balances a ball on its nose.
+    // A wooden barrel under two balloons. While somebody is in it, his head sticks out (see drawHero).
+    function drawBarrel(barrel, taken) {
+      if (!inView(barrel.x, barrel.y + 1)) return;
+      const angle = angleOf(barrel);
+      const bob = taken ? 0 : Math.sin(clock * 1.4 + barrel.seed) * 0.05;
+      placePen(barrel.x, barrel.y + bob, 1);
+      const sway = Math.sin(clock * 1.1 + barrel.seed) * 0.08;
+      if (!taken) drawBalloons(sway);
+      ctx.rotate(angle);                                                  // from here on, x is the way it points
+      ctx.translate(-barrel.kick * 0.35, 0);
+      if (!taken) {                                                       // look inside: dark
+        ctx.fillStyle = "#2a1a12";
+        oval(ctx, 0.62, 0, 0.17, 0.5);
+      }
+      inked("#3a2114", 0.035, () => form("#b5763f", () => {
+        ctx.moveTo(-0.62, 0.42);
+        ctx.quadraticCurveTo(0, 0.68, 0.6, 0.47);
+        ctx.quadraticCurveTo(0.44, 0, 0.6, -0.47);
+        ctx.quadraticCurveTo(0, -0.68, -0.62, -0.42);
+        ctx.quadraticCurveTo(-0.72, 0, -0.62, 0.42);
+      }));
+      ctx.strokeStyle = "rgba(70, 38, 20, 0.45)";                         // boards
+      ctx.lineWidth = 0.03;
+      for (const y of [-0.26, 0, 0.26]) {
+        ctx.beginPath();
+        ctx.moveTo(-0.66, y * 0.86);
+        ctx.quadraticCurveTo(0, y * 1.35, 0.5, y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#5d6680";                                        // iron hoops
+      ctx.lineWidth = 0.1;
+      for (const [x, tall] of [[-0.42, 0.51], [0.36, 0.53]]) {
+        ctx.beginPath();
+        ctx.moveTo(x, tall);
+        ctx.quadraticCurveTo(x - 0.12, 0, x, -tall);
+        ctx.stroke();
+      }
+      const lit = taken && (mode !== "hard" || Math.abs(angle - barrel.aim.angle) < GOOD_AIM);        // now!
+      ctx.fillStyle = lit ? "#fff3a0" : "#e8b23c";
+      ctx.strokeStyle = lit ? "#ffffff" : "#8a5a20";
+      ctx.lineWidth = lit ? 0.07 : 0.03;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {                                      // a star
+        const way = i * Math.PI / 5;
+        const r = i % 2 === 0 ? (lit ? 0.33 : 0.25) : 0.12;
+        ctx.lineTo(-0.05 + Math.cos(way) * r, Math.sin(way) * r);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBalloons(sway) {
+      ctx.strokeStyle = "rgba(60, 40, 50, 0.7)";
+      ctx.lineWidth = 0.03;
+      for (const [x, y, color, light] of [[-0.45, 1.85, "#ff5d5d", "#ff9a94"], [0.42, 2.0, "#ffd23f", "#ffeb9a"]]) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0.3);
+        ctx.quadraticCurveTo(x * 0.3, 0.9, x + sway, y - 0.45);
+        ctx.stroke();
+        inked("#3a2114", 0.03, () => {
+          blob(x + sway, y, 0.36, 0.43, color);
+          blob(x + sway, y - 0.45, 0.07, 0.05, color);
+        });
+        ctx.fillStyle = light;
+        oval(ctx, x + sway - 0.12, y + 0.16, 0.07, 0.12, 0.5);
+      }
+    }
+
+    // The way out of the secret room: a round hole with daylight in it.
+    function drawWayOut() {
+      const x = screenX(level.goal.x);
+      const y = screenY(level.goal.y);
+      const beat = 1 + Math.sin(clock * 3) * 0.04;
+      ctx.drawImage(glows.white, x - unit * 2.4, y - unit * 2.4, unit * 4.8, unit * 4.8);
+      ctx.fillStyle = "#7a4a1c";
+      dot(ctx, x, y, unit * 0.98 * beat);
+      const light = ctx.createRadialGradient(x, y, 0, x, y, unit * 0.85);
+      light.addColorStop(0, "#ffffff");
+      light.addColorStop(1, "#bfeee0");
+      ctx.fillStyle = light;
+      dot(ctx, x, y, unit * 0.84 * beat);
+    }
+
+    // Fast asleep on the ice. Afterwards it balances a ball on its nose.
     function drawSeal(seal) {
-      const seconds = SURPRISES.seal.seconds;
+      if (seal.mood === "ride") {
+        drawSealRide(seal);
+        return;
+      }
+      const seconds = SEAL_SHOW;
       const t = seconds - seal.act;
       const awake = seal.act > 0 ? clamp(t * 5, 0, 1) * clamp(seal.act * 4, 0, 1) : 0;
       const breath = Math.sin(clock * 1.5 + seal.seed) * 0.015 * (1 - awake);
@@ -7221,8 +8376,9 @@
       }
 
       if (mode !== "easy" || hero.waiting < 0.35 || hero.move === "leap") return;
+      const here = level.route[hero.spot];
       const next = level.route[hero.spot + 1];
-      const leap = planLeap(hero.x, hero.y, next.x, next.y);
+      const leap = here.rides ? planLeap(hero.x, hero.y, level.seal.x, level.seal.y + SEAT) : here.kind === "barrel" ? planShot(hero.x, hero.y, next.x, next.y) : planLeap(hero.x, hero.y, next.x, next.y);
       const show = clamp((hero.waiting - 0.35) * 4, 0, 1);
       if (hero.move !== "vine") {                                         // (on a vine he is moving too much for dots)
         ctx.fillStyle = "white";
@@ -7309,6 +8465,7 @@
         tap(x, y);
         return;
       }
+      if (tapPartner((event.clientX - originX) / unit, (originY - event.clientY) / unit)) return;
       if (hero.move === "cheer") return;
       pads.hidden = false;                                                // somebody is using a touch screen (or a mouse): show the buttons
       measurePads();
@@ -7431,13 +8588,16 @@
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
     easyButton.addEventListener("click", () => pressPlay("easy"));
+    middleButton.addEventListener("click", () => pressPlay("middle"));
     hardButton.addEventListener("click", () => pressPlay("hard"));
     restartButton.addEventListener("click", () => {
       wakeSound();
       openDressUp(mode);
     });
+    soundButton.addEventListener("click", changeSound);
     goButton.addEventListener("click", openMap);
     dressBack.addEventListener("click", showStartScreen);
+    pairButton.addEventListener("click", changePair);
     mapBack.addEventListener("click", () => openDressUp(mode));
     pauseButton.addEventListener("click", showStartScreen);
     window.addEventListener("resize", resize);
@@ -7496,6 +8656,11 @@
       return STARTERS.includes(kind) || met.some((name) => friendOf(name).kind === kind);
     }
 
+    // Is he the second climber? (In hard mode you climb alone.)
+    function goesAlong(kind) {
+      return mode !== "hard" && kind === outfit.second;
+    }
+
     // Has somebody given you this hat?
     function gotHat(hat) {
       return met.some((name) => friendOf(name).hat === hat);
@@ -7515,7 +8680,7 @@
         const actor = newPuppet(kind, outfit.scarves[kind], actors.length * 1.3, 0);        // (different x, so that they don't all blink at once)
         actor.hats = outfit.hats[kind];
         actor.dark = !joined(kind);
-        actor.glow = kind === outfit.kind ? 1 : 0;                        // 1 = chosen: bigger, and in the light
+        actor.glow = kind === outfit.kind || goesAlong(kind) ? 1 : 0;     // 1 = chosen: bigger, and in the light
         actor.show = 0;                                                   // seconds left of showing off
         actor.lift = 0;                                                   // how high it is jumping
         actor.standX = actor.standY = actor.block = 0;                    // where it stands on the screen, and how many pixels one block is. See lineUp().
@@ -7561,12 +8726,34 @@
         playTone(300, 480, 0.24, 0.17, 0, "triangle");
         return;
       }
+      if (outfit.second && kind !== outfit.kind) {                        // with two: he goes first now, and the one who went first comes along
+        outfit.second = outfit.kind;
+        save(SAVE_SECOND, outfit.second);
+      }
       outfit.kind = kind;
       save(SAVE_CLIMBER, kind);
       for (const each of actors) each.fresh = false;
       actor.show = 1.3;
       actor.beatTime = 0.17;
       sayHello(actor);
+      showChoice();
+    }
+
+    // One climber or two? The second one is whoever you like: tap both of them, one after the other.
+    function changePair() {
+      const others = CLIMBERS.filter((kind) => joined(kind) && kind !== outfit.kind);
+      outfit.second = outfit.second ? "" : others[0];
+      save(SAVE_SECOND, outfit.second);
+      if (outfit.second) {
+        const actor = actors.find((each) => each.kind === outfit.second);
+        actor.show = 1.3;
+        actor.beatTime = 0.17;
+        sayHello(actor);
+        sparkle(actor.standX, actor.standY - actor.block * 0.6, 24, COLORS);
+        playTune([659, 784, 1047], 0.1);
+      } else {
+        playTone(520, 260, 0.2, 0.14, 0, "triangle");
+      }
       showChoice();
     }
 
@@ -7620,8 +8807,11 @@
         hatButtons[hat].classList.toggle("chosen", hats.includes(hat));
         hatButtons[hat].setAttribute("aria-label", gotHat(hat) ? "Hat: " + hat : "A hat you haven't been given yet");
       }
+      pairButton.hidden = mode === "hard";
+      pairButton.classList.toggle("chosen", Boolean(outfit.second));
+      pairButton.setAttribute("aria-pressed", Boolean(outfit.second));
       for (const kind in climberButtons) {
-        climberButtons[kind].setAttribute("aria-pressed", kind === outfit.kind);
+        climberButtons[kind].setAttribute("aria-pressed", kind === outfit.kind || goesAlong(kind));
         climberButtons[kind].setAttribute("aria-label", joined(kind) ? APES[kind].name : "Somebody you haven't met yet");
       }
     }
@@ -7657,7 +8847,7 @@
         joinWait = 1.1;
       }
       for (const actor of actors) {
-        const chosen = actor.kind === outfit.kind;
+        const chosen = actor.kind === outfit.kind || goesAlong(actor.kind);
         actor.glow += ((chosen ? 1 : 0) - actor.glow) * ease(9, dt);
         actor.show = Math.max(0, actor.show - dt);
         actor.mood = chosen || actor.fresh ? "wave" : "sit";
@@ -7872,11 +9062,15 @@
       clock = now;
     }
 
-    // Under each photo. Easy mode: a golden banana for every time you got to the top (five fit). Hard mode: your best time.
+    // Under each photo. Easy and middle mode: a golden banana for every time you got to the top (five fit).
+    // Hard mode: your best time. The medals are next to them, grey until you have won them.
     function noteFor(name) {
-      if (mode === "easy") return GOLDEN_BANANA.repeat(Math.min(5, Math.floor(loadNumber(slot(SAVE_STARS, name)))));
+      const golden = GOLDEN_BANANA.repeat(Math.min(5, Math.floor(loadNumber(slot(SAVE_STARS, name)))));
+      if (mode === "easy") return golden;
+      const mine = medalsOf(name);
+      if (mode === "middle") return golden + (golden || mine.length > 0 ? medalIcon("bananas", mine) : "");
       const best = loadNumber(slot(SAVE_BEST_TIME, name));
-      return best > 0 ? GOLDEN_BANANA + " " + showTime(best) : "";
+      return best > 0 ? showTime(best) + " " + medalIcon("bananas", mine) + medalIcon("hearts", mine) : "";
     }
 
     function markPhoto() {
@@ -7885,7 +9079,7 @@
 
     // What a photo should show right now: the climber, what he wears, and the size of the photo on the screen.
     function wantedPhoto(photo) {
-      return outfit.kind + outfit.scarves[outfit.kind] + outfit.hats[outfit.kind] + photo.page.clientWidth + "x" + photo.page.clientHeight;
+      return outfit.kind + outfit.scarves[outfit.kind] + outfit.hats[outfit.kind] + "+" + (outfit.second ? outfit.second + outfit.scarves[outfit.second] + outfit.hats[outfit.second] : "") + photo.page.clientWidth + "x" + photo.page.clientHeight;
     }
 
     // Take one photo that is missing or out of date. Only one at a time, so that the screen never freezes.
@@ -7899,9 +9093,13 @@
       const spot = level.photo || level.start;
       hero.x = spot.x;
       hero.y = spot.y;
+      if (partner) Object.assign(partner, { x: spot.x - APART, y: spot.y });
       for (let i = 0; i < 40; i++) {                                      // let him settle into a wave
         hero.mood = "wave";
         animate(hero, 1 / 30);
+        if (!partner) continue;
+        partner.mood = "wave";
+        animate(partner, 1 / 30);
       }
 
       width = photo.page.clientWidth;                                     // now pretend that the photo is the screen
@@ -8004,8 +9202,8 @@
       mapScreen.hidden = where !== "map";
       hud.hidden = where === "dress" || where === "map";
       pauseButton.hidden = where !== "playing";
-      heartsLabel.hidden = mode === "easy";
-      clockLabel.hidden = mode === "easy" || hud.hidden;
+      heartsLabel.hidden = mode !== "hard";
+      clockLabel.hidden = mode !== "hard" || hud.hidden;
       pads.hidden = where !== "playing" || mode === "easy" || !usesTouch();
       measurePads();
       letGoOfEverything();
@@ -8014,7 +9212,8 @@
 
     // The mode Space starts: whichever you played last.
     function favorite() {
-      return loadText(SAVE_LAST_MODE) === "hard" ? "hard" : "easy";
+      const last = loadText(SAVE_LAST_MODE);
+      return ["easy", "middle", "hard"].includes(last) ? last : "easy";
     }
 
     // Is there a climb to carry on with?
@@ -8068,8 +9267,9 @@
 
       resultsLabel.hidden = !run.finished;
       if (run.finished) {
-        resultsLabel.textContent = "🍌 " + run.bananas + " / " + level.bananas.length;
+        resultsLabel.textContent = "🍌 " + run.bananas + " / " + (level.bananas.length + (run.secret ? run.secret.size : 0));
         if (mode === "hard") resultsLabel.textContent += "   ⏱️ " + showTime(run.time) + (run.record ? "   🏆" : "");
+        for (const medal of run.medals) resultsLabel.textContent += medal === "bananas" ? "   🏅🍌" : "   🏅❤️";
       }
       showBest();
     }
@@ -8080,7 +9280,7 @@
       let stars = 0;
       for (const where in PLACES) stars += Math.floor(loadNumber(slot(SAVE_STARS, where)));
       bestLabel.hidden = best === 0;
-      bestLabel.textContent = "🏆 " + showTime(best) + "  🍌 " + Math.floor(loadNumber(slot(SAVE_BEST_BANANAS, place)));
+      bestLabel.textContent = "🏆\u00a0" + showTime(best) + " 🍌\u00a0" + Math.floor(loadNumber(slot(SAVE_BEST_BANANAS, place)));
       starsLabel.hidden = stars === 0;
       starsLabel.textContent = "🌟 " + stars;
     }
@@ -8089,6 +9289,10 @@
     // START-UP. Runs once when the page loads.
     // ====================================================================
     loadOutfit();
+    const second = loadText(SAVE_SECOND);
+    if (APES[second] && joined(second) && second !== outfit.kind) outfit.second = second;
+    if (["effects", "off"].includes(loadText(SAVE_SOUND))) sound = loadText(SAVE_SOUND);
+    showSound();
     newRun(favorite());
     showBest();
     requestAnimationFrame(frame);                                         // start the game loop
